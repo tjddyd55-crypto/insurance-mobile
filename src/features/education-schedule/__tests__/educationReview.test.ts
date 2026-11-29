@@ -7,6 +7,8 @@ import {
   scheduleInputError,
   selectedReviewInputs,
   toggleAllReviewRows,
+  reviewStatusBadges,
+  formatExcludedHoliday,
 } from '../educationScheduleModel';
 
 const candidate = (index: number, overrides: Partial<AnalysisResult['rows'][number]> = {}): AnalysisResult['rows'][number] => ({
@@ -49,5 +51,17 @@ describe('education review', () => {
     expect(scheduleInputError(candidate(0, { title: '가'.repeat(161) }))).toContain('교육기관');
     expect(scheduleInputError(candidate(0, { instructor: '😀'.repeat(101) }))).toContain('강사');
     expect(scheduleInputError(candidate(0, { title: '😀'.repeat(160), instructor: '😀'.repeat(100) }))).toBeUndefined();
+  });
+
+  it('shows review badges only when there is a real issue', () => {
+    const [ok, duplicate, undated] = buildReviewRows([
+      candidate(0),
+      candidate(1, { duplicate: true }),
+      candidate(2, { date: '' }),
+    ]);
+    expect(reviewStatusBadges(ok)).toEqual([]);
+    expect(reviewStatusBadges(duplicate).map((item) => item.label)).toEqual(['중복 일정']);
+    expect(reviewStatusBadges(undated).map((item) => item.label)).toEqual(['날짜 확인 필요']);
+    expect(formatExcludedHoliday({ date: '2026-12-25', text: '성탄절' })).toBe('12월 25일 성탄절');
   });
 });

@@ -92,3 +92,25 @@ export function toggleAllReviewRows(rows: ReviewRow[], selected: boolean): Revie
 export function selectedReviewInputs(rows: ReviewRow[]): ScheduleInput[] {
   return rows.filter((row) => row.selected).map(({ date, title, instructor }) => ({ date, title, instructor }));
 }
+
+export type ReviewBadge = { key: 'duplicate' | 'date' | 'instructor' | 'required'; label: string; tone: 'danger' | 'default' };
+
+export function reviewStatusBadges(row: ReviewRow): ReviewBadge[] {
+  const badges: ReviewBadge[] = [];
+  const reasons = row.reviewReasons.join(' ');
+  const error = scheduleInputError(row);
+  if (isReviewDuplicate(row)) badges.push({ key: 'duplicate', label: '중복 일정', tone: 'danger' });
+  if (error && /교육기관/.test(error)) badges.push({ key: 'required', label: '필수값 누락', tone: 'danger' });
+  if ((error && /교육일자/.test(error)) || /날짜|연월|요일/.test(reasons)) {
+    badges.push({ key: 'date', label: '날짜 확인 필요', tone: 'default' });
+  }
+  if (/강사/.test(reasons)) badges.push({ key: 'instructor', label: '강사 확인 필요', tone: 'default' });
+  return badges;
+}
+
+export function formatExcludedHoliday(item: { date: string; text: string }) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(item.date);
+  const label = match ? `${Number(match[2])}월 ${Number(match[3])}일` : item.date;
+  const name = item.text.replace(/\s+/gu, ' ').trim();
+  return name ? `${label} ${name}` : label;
+}
