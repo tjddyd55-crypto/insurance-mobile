@@ -27,8 +27,9 @@ export function buildEducationPrintHtml(data: Pick<EducationMonth, 'month' | 'sc
   const rows = weeks.map((week) => {
     const cells = week.map((cell) => {
       if (!cell.inMonth) return '<td></td>';
+      const boxed = cell.schedules.length > 1 ? ' boxed' : '';
       const entries = cell.schedules.map(({ title, instructor }) => (
-        `<div class="entry"><div>${escapeHtml(title)}</div>${instructor ? `<div>${escapeHtml(instructor)}</div>` : ''}</div>`
+        `<div class="entry${boxed}"><div class="title">${escapeHtml(title)}</div>${instructor ? `<div class="instructor">${escapeHtml(instructor)}</div>` : ''}</div>`
       )).join('');
       const holiday = cell.holiday ? `<div class="entry sunday">${escapeHtml(cell.holiday)}</div>` : '';
       return `<td><strong class="day ${cell.tone}">${cell.day}</strong>${entries}${holiday}</td>`;
@@ -56,7 +57,10 @@ export function buildEducationPrintHtml(data: Pick<EducationMonth, 'month' | 'sc
   tr { break-inside: avoid; page-break-inside: avoid; }
   .day { display: block; }
   .entry { text-align: center; overflow-wrap: anywhere; word-wrap: break-word; }
-  .entry + .entry { margin-top: 1pt; }
+  .entry + .entry { margin-top: 2pt; }
+  .entry.boxed { border: 1px solid #b8bcc4; border-radius: 2pt; padding: 1.5pt 2pt; }
+  .title { font-weight: 700; }
+  .instructor { margin-top: 1.5pt; padding-top: 1.5pt; border-top: 1px dashed #b8bcc4; font-size: 0.85em; color: #444; }
   .sunday { color: #d00; }
   .saturday { color: #00d; }
 </style>

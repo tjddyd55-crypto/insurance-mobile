@@ -21,8 +21,10 @@ test('prints the current month in a seven-column A4 landscape calendar with esca
   expect(html).toContain('class="saturday">SAT</th>');
   expect(html).toContain('<strong class="day sunday">25</strong>');
   expect(html).toContain('<div class="entry sunday">성탄절</div>');
-  expect(html).toContain('<div>교육 &lt;script&gt;alert(1)&lt;/script&gt; &amp; 제목</div><div>김 &quot;강사&quot; O&#39;Neil</div>');
-  expect(html).toContain('<div class="entry"><div>두 번째 일정</div></div>');
+  expect(html).toContain('<div class="title">교육 &lt;script&gt;alert(1)&lt;/script&gt; &amp; 제목</div><div class="instructor">김 &quot;강사&quot; O&#39;Neil</div>');
+  expect(html).toContain('<div class="entry boxed"><div class="title">두 번째 일정</div></div>');
+  expect(html).toContain('border: 1px solid #b8bcc4');
+  expect(html).toContain('border-top: 1px dashed #b8bcc4');
   expect(html).not.toContain('<script>');
 });
 

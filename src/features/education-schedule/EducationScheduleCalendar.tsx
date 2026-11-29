@@ -15,6 +15,8 @@ type Props = {
 
 export function EducationScheduleCalendar({ weeks, selectedDate, onSelect }: Props) {
   const theme = useAppTheme();
+  const itemRule = { borderTopColor: theme.colors.border ?? '#e5e7eb' };
+  const itemBox = { borderColor: theme.colors.border ?? '#e5e7eb' };
 
   return (
     <Card variant="outlined" padding="none" style={styles.calendar}>
@@ -30,7 +32,7 @@ export function EducationScheduleCalendar({ weeks, selectedDate, onSelect }: Pro
           {week.map((cell) => {
             if (!cell.inMonth) return <View key={cell.ymd} style={styles.cell} />;
             const selected = selectedDate === cell.ymd;
-            const [first] = cell.schedules;
+            const multi = cell.schedules.length > 1;
             return (
               <Pressable
                 key={cell.ymd}
@@ -45,14 +47,17 @@ export function EducationScheduleCalendar({ weeks, selectedDate, onSelect }: Pro
                 ]}
               >
                 <AppText variant="bodyStrong" color={toneColors[cell.tone]} align="center">{cell.day}</AppText>
-                {cell.holiday ? <AppText variant="caption" color="danger" align="center" numberOfLines={1}>{cell.holiday}</AppText> : null}
-                {first ? (
-                  <>
-                    <AppText variant="caption" color="text" align="center" numberOfLines={1}>{first.title}</AppText>
-                    {first.instructor ? <AppText variant="caption" color="textSecondary" align="center" numberOfLines={1}>{first.instructor}</AppText> : null}
-                    {cell.schedules.length > 1 ? <AppText variant="caption" align="center">+{cell.schedules.length - 1}</AppText> : null}
-                  </>
-                ) : null}
+                {cell.holiday ? <AppText variant="caption" color="danger" align="center">{cell.holiday}</AppText> : null}
+                {cell.schedules.map((item) => (
+                  <View key={item.id} style={[styles.item, multi && styles.itemBox, multi && itemBox]}>
+                    <AppText variant="caption" color="text" align="center" style={styles.itemTitle}>{item.title}</AppText>
+                    {item.instructor ? (
+                      <AppText variant="caption" color="textSecondary" align="center" style={[styles.itemInstructor, itemRule]}>
+                        {item.instructor}
+                      </AppText>
+                    ) : null}
+                  </View>
+                ))}
               </Pressable>
             );
           })}
@@ -66,5 +71,9 @@ const styles = StyleSheet.create({
   calendar: { overflow: 'hidden' },
   week: { flexDirection: 'row' },
   weekday: { flex: 1, paddingVertical: 6 },
-  cell: { flex: 1, minWidth: 0, minHeight: 66, paddingHorizontal: 1, paddingVertical: 3, borderWidth: 1 },
+  cell: { flex: 1, minWidth: 0, minHeight: 66, paddingHorizontal: 2, paddingVertical: 3, borderWidth: 1 },
+  item: { marginTop: 3, paddingHorizontal: 2, paddingVertical: 2 },
+  itemBox: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 4, paddingVertical: 3, marginTop: 4 },
+  itemTitle: { fontWeight: '700' },
+  itemInstructor: { marginTop: 3, paddingTop: 3, borderTopWidth: StyleSheet.hairlineWidth, fontSize: 10 },
 });

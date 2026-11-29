@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { StyleSheet } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { describeApiError } from '../../api/apiErrorCopy';
@@ -153,7 +154,11 @@ function EducationScheduleContent({ token, userId, gaId, role }: Session) {
               <Card key={row.id} variant="outlined" padding="sm">
                 <Stack gap="xs">
                   <AppText variant="bodyStrong">{row.title}</AppText>
-                  {row.instructor ? <AppText color="textSecondary">{row.instructor}</AppText> : null}
+                  {row.instructor ? (
+                    <AppText color="textSecondary" style={{ marginTop: 2, paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#e5e7eb' }}>
+                      {row.instructor}
+                    </AppText>
+                  ) : null}
                   {row.canEdit || row.canDelete ? (
                     <Inline gap="xs" justify="flex-end" wrap>
                       {row.canEdit ? (
