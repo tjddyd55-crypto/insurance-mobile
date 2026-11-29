@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { describeApiError } from '../../api/apiErrorCopy';
@@ -9,7 +9,7 @@ import { AppHeader } from '../../components/AppHeader';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorState } from '../../components/ErrorState';
 import { LoadingState } from '../../components/LoadingState';
-import { AppText, Button, Card, Inline, Screen, Stack } from '../../design-system';
+import { AppText, Button, Inline, Screen, Stack } from '../../design-system';
 import { canAccessNativeEducationSchedule } from '../../navigation/nativeMenuPolicy';
 import { formatDayTitle, formatMonthTitle, seoulYmd, shiftMonth } from '../schedule/scheduleModel';
 import { EducationScheduleAiModal } from './EducationScheduleAiModal';
@@ -151,11 +151,11 @@ function EducationScheduleContent({ token, userId, gaId, role }: Session) {
             <AppText variant="sectionTitle">{formatDayTitle(selectedDate)}</AppText>
             {selectedDay?.holiday ? <AppText color="danger">{selectedDay.holiday}</AppText> : null}
             {selectedDay?.schedules.length ? selectedDay.schedules.map((row) => (
-              <Card key={row.id} variant="outlined" padding="sm">
+              <View key={row.id} style={{ borderLeftWidth: 3, borderLeftColor: '#64748B', paddingLeft: 8, backgroundColor: '#FFFFFF' }}>
                 <Stack gap="xs">
-                  <AppText variant="bodyStrong">{row.title}</AppText>
+                  <AppText style={{ color: '#111827', fontWeight: '700', fontSize: 15 }}>{row.title}</AppText>
                   {row.instructor ? (
-                    <AppText color="textSecondary" style={{ marginTop: 2, paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#e5e7eb' }}>
+                    <AppText style={{ color: '#4B5563', fontWeight: '400', fontSize: 13, marginTop: 2 }}>
                       {row.instructor}
                     </AppText>
                   ) : null}
@@ -180,7 +180,7 @@ function EducationScheduleContent({ token, userId, gaId, role }: Session) {
                     </Inline>
                   ) : null}
                 </Stack>
-              </Card>
+              </View>
             )) : <AppText color="textSecondary">등록된 교육일정이 없습니다.</AppText>}
           </Stack>
         )}

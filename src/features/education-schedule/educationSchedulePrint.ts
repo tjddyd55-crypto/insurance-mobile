@@ -27,11 +27,10 @@ export function buildEducationPrintHtml(data: Pick<EducationMonth, 'month' | 'sc
   const rows = weeks.map((week) => {
     const cells = week.map((cell) => {
       if (!cell.inMonth) return '<td></td>';
-      const boxed = cell.schedules.length > 1 ? ' boxed' : '';
       const entries = cell.schedules.map(({ title, instructor }) => (
-        `<div class="entry${boxed}"><div class="title">${escapeHtml(title)}</div>${instructor ? `<div class="instructor">${escapeHtml(instructor)}</div>` : ''}</div>`
+        `<div class="entry"><div class="title">${escapeHtml(title)}</div>${instructor ? `<div class="instructor">${escapeHtml(instructor)}</div>` : ''}</div>`
       )).join('');
-      const holiday = cell.holiday ? `<div class="entry sunday">${escapeHtml(cell.holiday)}</div>` : '';
+      const holiday = cell.holiday ? `<div class="holiday sunday">${escapeHtml(cell.holiday)}</div>` : '';
       return `<td><strong class="day ${cell.tone}">${cell.day}</strong>${entries}${holiday}</td>`;
     }).join('');
     return `<tr>${cells}</tr>`;
@@ -50,17 +49,17 @@ export function buildEducationPrintHtml(data: Pick<EducationMonth, 'month' | 'sc
   header { display: flex; justify-content: flex-end; align-items: baseline; gap: 5mm;
     padding: 0 1mm 2mm; font-size: ${compact ? 16 : 18}pt; font-weight: bold; }
   header b { color: #f00; font-size: ${compact ? 32 : 40}pt; line-height: 1; }
-  table { width: 100%; table-layout: fixed; border-collapse: collapse; }
-  th, td { border: 1px solid #aaa; }
-  th { padding: 2pt; text-align: center; }
-  td { vertical-align: top; padding: 2pt; height: ${compact ? 22 : 25}mm; }
+  table { width: 100%; table-layout: fixed; border-collapse: collapse; background: #fff; }
+  th, td { border: 1px solid #d1d5db; background: #fff; }
+  th { padding: 2pt; text-align: center; color: #111827; }
+  td { vertical-align: top; padding: ${compact ? 1 : 2}pt; height: ${compact ? 22 : 25}mm; }
   tr { break-inside: avoid; page-break-inside: avoid; }
-  .day { display: block; }
-  .entry { text-align: center; overflow-wrap: anywhere; word-wrap: break-word; }
-  .entry + .entry { margin-top: 2pt; }
-  .entry.boxed { border: 1px solid #b8bcc4; border-radius: 2pt; padding: 1.5pt 2pt; }
-  .title { font-weight: 700; }
-  .instructor { margin-top: 1.5pt; padding-top: 1.5pt; border-top: 1px dashed #b8bcc4; font-size: 0.85em; color: #444; }
+  .day { display: block; text-align: start; padding-bottom: 1pt; }
+  .entry { text-align: start; overflow-wrap: anywhere; word-wrap: break-word; border-left: 2px solid #64748b; padding-left: 6px; }
+  .entry + .entry { margin-top: ${compact ? 4 : 6}pt; }
+  .title { font-weight: 700; color: #111827; }
+  .instructor { margin-top: 1pt; border: 0; font-size: 0.9em; font-weight: 400; color: #4b5563; }
+  .holiday { text-align: start; margin-top: 2pt; overflow-wrap: anywhere; }
   .sunday { color: #d00; }
   .saturday { color: #00d; }
 </style>

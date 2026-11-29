@@ -6,6 +6,10 @@ import { buildEducationCalendar, educationDayTone } from './educationScheduleMod
 
 const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 const toneColors = { sunday: 'danger', saturday: 'info', weekday: 'text' } as const;
+const line = '#D1D5DB';
+const rail = '#64748B';
+const titleColor = '#111827';
+const instructorColor = '#4B5563';
 
 type Props = {
   weeks: ReturnType<typeof buildEducationCalendar>;
@@ -15,11 +19,9 @@ type Props = {
 
 export function EducationScheduleCalendar({ weeks, selectedDate, onSelect }: Props) {
   const theme = useAppTheme();
-  const itemRule = { borderTopColor: theme.colors.border ?? '#e5e7eb' };
-  const itemBox = { borderColor: theme.colors.border ?? '#e5e7eb' };
 
   return (
-    <Card variant="outlined" padding="none" style={styles.calendar}>
+    <Card variant="outlined" padding="none" style={[styles.calendar, { borderColor: line, backgroundColor: '#FFFFFF' }]}>
       <View style={styles.week}>
         {weekdays.map((day, weekday) => (
           <AppText key={day} variant="label" align="center" style={styles.weekday} color={toneColors[educationDayTone(weekday)]}>
@@ -28,11 +30,10 @@ export function EducationScheduleCalendar({ weeks, selectedDate, onSelect }: Pro
         ))}
       </View>
       {weeks.map((week) => (
-        <View key={week[0].ymd} style={[styles.week, { borderTopColor: theme.colors.border, borderTopWidth: StyleSheet.hairlineWidth }]}>
+        <View key={week[0].ymd} style={[styles.week, styles.weekRow, { borderTopColor: line }]}>
           {week.map((cell) => {
-            if (!cell.inMonth) return <View key={cell.ymd} style={styles.cell} />;
+            if (!cell.inMonth) return <View key={cell.ymd} style={[styles.cell, { borderColor: line }]} />;
             const selected = selectedDate === cell.ymd;
-            const multi = cell.schedules.length > 1;
             return (
               <Pressable
                 key={cell.ymd}
@@ -42,20 +43,17 @@ export function EducationScheduleCalendar({ weeks, selectedDate, onSelect }: Pro
                 onPress={() => onSelect(cell.ymd)}
                 style={({ pressed }) => [
                   styles.cell,
-                  { borderColor: selected ? theme.colors.primary : 'transparent' },
-                  (selected || pressed) && { backgroundColor: theme.colors.surfaceSubtle },
+                  { borderColor: line, backgroundColor: '#FFFFFF' },
+                  selected && { backgroundColor: theme.colors.surfaceSubtle },
+                  pressed && { backgroundColor: theme.colors.surfaceSubtle },
                 ]}
               >
-                <AppText variant="bodyStrong" color={toneColors[cell.tone]} align="center">{cell.day}</AppText>
-                {cell.holiday ? <AppText variant="caption" color="danger" align="center">{cell.holiday}</AppText> : null}
-                {cell.schedules.map((item) => (
-                  <View key={item.id} style={[styles.item, multi && styles.itemBox, multi && itemBox]}>
-                    <AppText variant="caption" color="text" align="center" style={styles.itemTitle}>{item.title}</AppText>
-                    {item.instructor ? (
-                      <AppText variant="caption" color="textSecondary" align="center" style={[styles.itemInstructor, itemRule]}>
-                        {item.instructor}
-                      </AppText>
-                    ) : null}
+                <AppText variant="bodyStrong" color={toneColors[cell.tone]} style={styles.date}>{cell.day}</AppText>
+                {cell.holiday ? <AppText variant="caption" color="danger" style={styles.holiday}>{cell.holiday}</AppText> : null}
+                {cell.schedules.map((item, index) => (
+                  <View key={item.id} style={[styles.item, index > 0 && styles.itemGap]}>
+                    <AppText style={styles.itemTitle}>{item.title}</AppText>
+                    {item.instructor ? <AppText style={styles.itemInstructor}>{item.instructor}</AppText> : null}
                   </View>
                 ))}
               </Pressable>
@@ -68,12 +66,15 @@ export function EducationScheduleCalendar({ weeks, selectedDate, onSelect }: Pro
 }
 
 const styles = StyleSheet.create({
-  calendar: { overflow: 'hidden' },
+  calendar: { overflow: 'hidden', backgroundColor: '#FFFFFF' },
   week: { flexDirection: 'row' },
+  weekRow: { alignItems: 'stretch', borderTopWidth: StyleSheet.hairlineWidth },
   weekday: { flex: 1, paddingVertical: 6 },
-  cell: { flex: 1, minWidth: 0, minHeight: 66, paddingHorizontal: 2, paddingVertical: 3, borderWidth: 1 },
-  item: { marginTop: 3, paddingHorizontal: 2, paddingVertical: 2 },
-  itemBox: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 4, paddingVertical: 3, marginTop: 4 },
-  itemTitle: { fontWeight: '700' },
-  itemInstructor: { marginTop: 3, paddingTop: 3, borderTopWidth: StyleSheet.hairlineWidth, fontSize: 10 },
+  cell: { flex: 1, minWidth: 0, minHeight: 66, paddingHorizontal: 6, paddingVertical: 6, borderWidth: 0, borderRightWidth: StyleSheet.hairlineWidth, backgroundColor: '#FFFFFF' },
+  date: { fontSize: 14, fontWeight: '600', marginBottom: 4, textAlign: 'left' },
+  holiday: { fontSize: 12, marginBottom: 4, textAlign: 'left' },
+  item: { borderLeftWidth: 2, borderLeftColor: rail, paddingLeft: 6 },
+  itemGap: { marginTop: 8 },
+  itemTitle: { color: titleColor, fontSize: 12, fontWeight: '700', textAlign: 'left' },
+  itemInstructor: { color: instructorColor, fontSize: 11, fontWeight: '400', marginTop: 2, textAlign: 'left' },
 });
