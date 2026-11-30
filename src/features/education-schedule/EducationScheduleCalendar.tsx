@@ -2,9 +2,9 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText, Card, useAppTheme } from '../../design-system';
 import { formatDayTitle } from '../schedule/scheduleModel';
-import { buildEducationCalendar, educationDayTone } from './educationScheduleModel';
+import { buildEducationCalendar } from './educationScheduleModel';
 
-const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+const weekdays = ['월', '화', '수', '목', '금'];
 const toneColors = { sunday: 'danger', saturday: 'info', weekday: 'text' } as const;
 const line = '#D1D5DB';
 const rail = '#64748B';
@@ -23,8 +23,8 @@ export function EducationScheduleCalendar({ weeks, selectedDate, onSelect }: Pro
   return (
     <Card variant="outlined" padding="none" style={[styles.calendar, { borderColor: line, backgroundColor: '#FFFFFF' }]}>
       <View style={styles.week}>
-        {weekdays.map((day, weekday) => (
-          <AppText key={day} variant="label" align="center" style={styles.weekday} color={toneColors[educationDayTone(weekday)]}>
+        {weekdays.map((day) => (
+          <AppText key={day} variant="label" align="center" style={styles.weekday} color="text">
             {day}
           </AppText>
         ))}
@@ -49,11 +49,33 @@ export function EducationScheduleCalendar({ weeks, selectedDate, onSelect }: Pro
                 ]}
               >
                 <AppText variant="bodyStrong" color={toneColors[cell.tone]} style={styles.date}>{cell.day}</AppText>
-                {cell.holiday ? <AppText variant="caption" color="danger" style={styles.holiday}>{cell.holiday}</AppText> : null}
+                {cell.holiday ? (
+                  <AppText variant="caption" color="danger" style={styles.holiday} numberOfLines={1} ellipsizeMode="tail">
+                    {cell.holiday}
+                  </AppText>
+                ) : null}
                 {cell.schedules.map((item, index) => (
                   <View key={item.id} style={[styles.item, index > 0 && styles.itemGap]}>
-                    <AppText style={styles.itemTitle}>{item.title}</AppText>
-                    {item.instructor ? <AppText style={styles.itemInstructor}>{item.instructor}</AppText> : null}
+                    <AppText
+                      style={styles.itemTitle}
+                      numberOfLines={2}
+                      ellipsizeMode="tail"
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.85}
+                    >
+                      {item.title}
+                    </AppText>
+                    {item.instructor ? (
+                      <AppText
+                        style={styles.itemInstructor}
+                        numberOfLines={2}
+                        ellipsizeMode="tail"
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.85}
+                      >
+                        {item.instructor}
+                      </AppText>
+                    ) : null}
                   </View>
                 ))}
               </Pressable>
@@ -70,11 +92,43 @@ const styles = StyleSheet.create({
   week: { flexDirection: 'row' },
   weekRow: { alignItems: 'stretch', borderTopWidth: StyleSheet.hairlineWidth },
   weekday: { flex: 1, paddingVertical: 6 },
-  cell: { flex: 1, minWidth: 0, minHeight: 66, paddingHorizontal: 6, paddingVertical: 6, borderWidth: 0, borderRightWidth: StyleSheet.hairlineWidth, backgroundColor: '#FFFFFF' },
+  cell: {
+    flex: 1,
+    minWidth: 0,
+    overflow: 'hidden',
+    minHeight: 66,
+    paddingHorizontal: 5,
+    paddingVertical: 6,
+    borderWidth: 0,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    backgroundColor: '#FFFFFF',
+  },
   date: { fontSize: 14, fontWeight: '600', marginBottom: 4, textAlign: 'left' },
-  holiday: { fontSize: 12, marginBottom: 4, textAlign: 'left' },
-  item: { borderLeftWidth: 2, borderLeftColor: rail, paddingLeft: 6 },
-  itemGap: { marginTop: 8 },
-  itemTitle: { color: titleColor, fontSize: 12, fontWeight: '700', textAlign: 'left' },
-  itemInstructor: { color: instructorColor, fontSize: 11, fontWeight: '400', marginTop: 2, textAlign: 'left' },
+  holiday: { fontSize: 11, lineHeight: 14, marginBottom: 3, textAlign: 'left' },
+  item: {
+    alignSelf: 'stretch',
+    minWidth: 0,
+    overflow: 'hidden',
+    borderLeftWidth: 2,
+    borderLeftColor: rail,
+    paddingLeft: 5,
+  },
+  itemGap: { marginTop: 6 },
+  itemTitle: {
+    color: titleColor,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '700',
+    textAlign: 'left',
+    width: '100%',
+  },
+  itemInstructor: {
+    color: instructorColor,
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontWeight: '500',
+    marginTop: 2,
+    textAlign: 'left',
+    width: '100%',
+  },
 });
