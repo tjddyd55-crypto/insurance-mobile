@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 
@@ -14,7 +14,6 @@ import { formatDayTitle, formatMonthTitle, seoulYmd, shiftMonth } from '../sched
 import { EducationScheduleCalendar } from './EducationScheduleCalendar';
 import { loadEducationMonth } from './educationScheduleApi';
 import { buildEducationCalendar } from './educationScheduleModel';
-import { shareEducationSchedulePdf } from './educationSchedulePrint';
 
 export function EducationScheduleScreen() {
   const { token, user } = useAuth();
@@ -52,46 +51,18 @@ function EducationScheduleContent({ token, userId, gaId, role }: Session) {
   const weeks = useMemo(() => buildEducationCalendar(data ?? { month, schedules: [], holidays: [] }), [data, month]);
   const selectedDay = weeks.flat().find((day) => day.ymd === selectedDate);
 
-  const [printing, setPrinting] = useState(false);
-  const [actionError, setActionError] = useState('');
-  const exporting = useRef(false);
-
-  function selectDate(date: string) {
-    setActionError('');
-    setSelectedDate(date);
-  }
-
-  async function printMonth() {
-    if (!data || exporting.current) return;
-    exporting.current = true;
-    setPrinting(true);
-    setActionError('');
-    try {
-      await shareEducationSchedulePdf(data);
-    } catch (error) {
-      setActionError(describeApiError(error, '교육일정 PDF를 출력하지 못했습니다.'));
-    } finally {
-      setPrinting(false);
-      exporting.current = false;
-    }
-  }
-
   return (
     <Screen scroll>
       <Stack gap="md">
         <Inline justify="space-between" gap="xs" wrap>
           <Inline gap="xs">
-            <Button label="‹" variant="ghost" size="sm" accessibilityLabel="이전 달" onPress={() => selectDate(shiftMonth(selectedDate, -1))} />
+            <Button label="‹" variant="ghost" size="sm" accessibilityLabel="이전 달" onPress={() => setSelectedDate(shiftMonth(selectedDate, -1))} />
             <AppText variant="sectionTitle">{formatMonthTitle(selectedDate)}</AppText>
-            <Button label="›" variant="ghost" size="sm" accessibilityLabel="다음 달" onPress={() => selectDate(shiftMonth(selectedDate, 1))} />
+            <Button label="›" variant="ghost" size="sm" accessibilityLabel="다음 달" onPress={() => setSelectedDate(shiftMonth(selectedDate, 1))} />
           </Inline>
-          <Button label="이번 달" size="sm" onPress={() => selectDate(seoulYmd())} />
+          <Button label="이번 달" size="sm" onPress={() => setSelectedDate(seoulYmd())} />
         </Inline>
-        <Inline gap="xs" wrap>
-          <Button label="출력" size="sm" disabled={!data} loading={printing} onPress={() => void printMonth()} />
-        </Inline>
-        {actionError ? <AppText color="danger" accessibilityLiveRegion="polite">{actionError}</AppText> : null}
-        <EducationScheduleCalendar weeks={weeks} selectedDate={selectedDate} onSelect={selectDate} />
+        <EducationScheduleCalendar weeks={weeks} selectedDate={selectedDate} onSelect={setSelectedDate} />
         {query.isError ? (
           <ErrorState
             compact

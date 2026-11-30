@@ -49,7 +49,7 @@ test('a USER selects a day and reads the full details with no write actions', as
   fireEvent.press(await ui.findByRole('button', { name: '12월 25일 (금), 성탄절, 교육일정 1건' }));
   expect(ui.getByText('12월 25일 (금)')).toBeTruthy();
   expect(ui.getAllByText(row.title)).toHaveLength(2);
-  expect(ui.getByRole('button', { name: '출력' })).toBeEnabled();
+  expect(ui.queryByRole('button', { name: '출력' })).toBeNull();
   expect(ui.queryByRole('button', { name: '일정 등록' })).toBeNull();
   expect(ui.queryByRole('button', { name: 'AI 이미지 등록' })).toBeNull();
   expect(ui.queryByRole('button', { name: /수정|삭제/ })).toBeNull();
@@ -60,7 +60,7 @@ test('staff with write permission still only views the schedule and never opens 
   fireEvent.press(await ui.findByRole('button', { name: '12월 25일 (금), 성탄절, 교육일정 1건' }));
   expect(ui.getByText('12월 25일 (금)')).toBeTruthy();
   expect(ui.getAllByText(row.title)).toHaveLength(2);
-  expect(ui.getByRole('button', { name: '출력' })).toBeEnabled();
+  expect(ui.queryByRole('button', { name: '출력' })).toBeNull();
   expect(ui.queryByRole('button', { name: '일정 등록' })).toBeNull();
   expect(ui.queryByRole('button', { name: 'AI 이미지 등록' })).toBeNull();
   expect(ui.queryByRole('button', { name: /수정|삭제/ })).toBeNull();
