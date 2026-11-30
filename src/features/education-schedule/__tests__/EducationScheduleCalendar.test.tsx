@@ -39,8 +39,11 @@ test('month-grid is Monday–Friday and wraps title and instructor onto at most 
   expect(instructor.props.ellipsizeMode).toBe('tail');
   expect(instructor.props.adjustsFontSizeToFit).toBe(true);
   expect(ui.getByText('성탄절').props.numberOfLines).toBe(1);
-  expect(title.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ fontSize: 12 })]));
-  expect(instructor.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ fontSize: 11 })]));
+  expect(title.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ fontSize: 12, fontWeight: '700' })]));
+  expect(instructor.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ fontSize: 12, fontWeight: '600', color: '#1F2937' })]));
+  const titleSize = title.props.style.find((s: { fontSize?: number }) => s?.fontSize)?.fontSize ?? 0;
+  const instructorSize = instructor.props.style.find((s: { fontSize?: number }) => s?.fontSize)?.fontSize ?? 0;
+  expect(instructorSize).toBeLessThanOrEqual(titleSize);
   expect(ui.getByText('월')).toBeTruthy();
   expect(ui.getByText('금')).toBeTruthy();
   expect(ui.queryByText('토')).toBeNull();
