@@ -106,7 +106,7 @@ export const USER_APP_MENU: NativeMenuSection[] = [
     type: 'section',
     id: 'tasks-alerts',
     label: '할일 및 알림',
-    roles: EDUCATION_SCHEDULE_ROLES,
+    roles: USER_ROLES,
     children: [
       link({
         id: 'ta-call',
@@ -128,14 +128,6 @@ export const USER_APP_MENU: NativeMenuSection[] = [
         legacyWebPath: '/schedule',
         nativePath: '/schedule',
         mode: 'NATIVE',
-      }),
-      link({
-        id: 'education-schedule',
-        label: '교육일정',
-        legacyWebPath: '/education-schedule',
-        nativePath: '/education-schedule',
-        mode: 'NATIVE',
-        roles: EDUCATION_SCHEDULE_ROLES,
       }),
       link({
         id: 'memo',
@@ -307,14 +299,15 @@ export const USER_APP_MENU: NativeMenuSection[] = [
     type: 'section',
     id: 'convenience',
     label: '업무편의',
-    roles: USER_ROLES,
+    roles: EDUCATION_SCHEDULE_ROLES,
     children: [
       link({
-        id: 'sms-settings',
-        label: '문자 발송',
-        legacyWebPath: '/sms/settings',
-        nativePath: '/sms/settings',
-        mode: 'PC_ONLY',
+        id: 'education-schedule',
+        label: '교육일정',
+        legacyWebPath: '/education-schedule',
+        nativePath: '/education-schedule',
+        mode: 'NATIVE',
+        roles: EDUCATION_SCHEDULE_ROLES,
       }),
       link({
         id: 'insurance-contacts',
@@ -322,6 +315,14 @@ export const USER_APP_MENU: NativeMenuSection[] = [
         legacyWebPath: '/insurance/contacts',
         nativePath: '/insurance/contacts',
         mode: 'NATIVE',
+        roles: ['USER', 'GA_STAFF'],
+      }),
+      link({
+        id: 'sms-settings',
+        label: '문자 발송',
+        legacyWebPath: '/sms/settings',
+        nativePath: '/sms/settings',
+        mode: 'PC_ONLY',
       }),
       link({
         id: 'account-credentials',
