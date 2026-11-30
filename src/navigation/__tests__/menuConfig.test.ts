@@ -37,6 +37,8 @@ describe('menuConfig', () => {
     expect(filterMenuForRole(USER_APP_MENU, 'USER').length).toBeGreaterThan(0);
     const adminLinks = filterMenuForRole(USER_APP_MENU, 'GA_ADMIN').flatMap((section) => section.children);
     expect(adminLinks.map((item) => item.nativePath)).toEqual(['/education-schedule']);
+    const staffLinks = filterMenuForRole(USER_APP_MENU, 'GA_STAFF').flatMap((section) => section.children);
+    expect(staffLinks.map((item) => item.nativePath)).toEqual(['/education-schedule', '/insurance/contacts']);
   });
 
   it('maps native paths and keeps legacyWebPath', () => {
