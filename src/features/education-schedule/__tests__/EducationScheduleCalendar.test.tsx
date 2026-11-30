@@ -7,7 +7,7 @@ import { buildEducationCalendar } from '../educationScheduleModel';
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 
-test('month-grid titles stay within two lines and instructors stay on one line', () => {
+test('month-grid is Monday–Friday and wraps title and instructor onto at most two lines', () => {
   const weeks = buildEducationCalendar({
     month: '2026-12',
     schedules: [{
@@ -35,8 +35,14 @@ test('month-grid titles stay within two lines and instructors stay on one line',
   expect(title.props.numberOfLines).toBe(2);
   expect(title.props.ellipsizeMode).toBe('tail');
   expect(title.props.adjustsFontSizeToFit).toBe(true);
-  expect(instructor.props.numberOfLines).toBe(1);
+  expect(instructor.props.numberOfLines).toBe(2);
   expect(instructor.props.ellipsizeMode).toBe('tail');
   expect(instructor.props.adjustsFontSizeToFit).toBe(true);
   expect(ui.getByText('성탄절').props.numberOfLines).toBe(1);
+  expect(title.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ fontSize: 12 })]));
+  expect(instructor.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ fontSize: 11 })]));
+  expect(ui.getByText('월')).toBeTruthy();
+  expect(ui.getByText('금')).toBeTruthy();
+  expect(ui.queryByText('토')).toBeNull();
+  expect(ui.queryByText('일')).toBeNull();
 });

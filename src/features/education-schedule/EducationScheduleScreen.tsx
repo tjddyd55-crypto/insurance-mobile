@@ -50,6 +50,8 @@ function EducationScheduleContent({ token, userId, gaId, role }: Session) {
   const data = query.isError ? undefined : query.data;
   const weeks = useMemo(() => buildEducationCalendar(data ?? { month, schedules: [], holidays: [] }), [data, month]);
   const selectedDay = weeks.flat().find((day) => day.ymd === selectedDate);
+  const selectedHoliday = selectedDay?.holiday ?? data?.holidays.find((item) => item.date === selectedDate)?.name;
+  const selectedSchedules = selectedDay?.schedules ?? data?.schedules.filter((row) => row.date === selectedDate) ?? [];
 
   return (
     <Screen scroll>
@@ -75,8 +77,8 @@ function EducationScheduleContent({ token, userId, gaId, role }: Session) {
         ) : (
           <Stack gap="sm">
             <AppText variant="sectionTitle">{formatDayTitle(selectedDate)}</AppText>
-            {selectedDay?.holiday ? <AppText color="danger">{selectedDay.holiday}</AppText> : null}
-            {selectedDay?.schedules.length ? selectedDay.schedules.map((row) => (
+            {selectedHoliday ? <AppText color="danger">{selectedHoliday}</AppText> : null}
+            {selectedSchedules.length ? selectedSchedules.map((row) => (
               <View key={row.id} style={{ borderLeftWidth: 3, borderLeftColor: '#64748B', paddingLeft: 8, backgroundColor: '#FFFFFF' }}>
                 <Stack gap="xs">
                   <AppText style={{ color: '#111827', fontWeight: '700', fontSize: 15 }}>{row.title}</AppText>

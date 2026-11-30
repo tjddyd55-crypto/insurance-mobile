@@ -2,9 +2,9 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText, Card, useAppTheme } from '../../design-system';
 import { formatDayTitle } from '../schedule/scheduleModel';
-import { buildEducationCalendar, educationDayTone } from './educationScheduleModel';
+import { buildEducationCalendar } from './educationScheduleModel';
 
-const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+const weekdays = ['월', '화', '수', '목', '금'];
 const toneColors = { sunday: 'danger', saturday: 'info', weekday: 'text' } as const;
 const line = '#D1D5DB';
 const rail = '#64748B';
@@ -23,8 +23,8 @@ export function EducationScheduleCalendar({ weeks, selectedDate, onSelect }: Pro
   return (
     <Card variant="outlined" padding="none" style={[styles.calendar, { borderColor: line, backgroundColor: '#FFFFFF' }]}>
       <View style={styles.week}>
-        {weekdays.map((day, weekday) => (
-          <AppText key={day} variant="label" align="center" style={styles.weekday} color={toneColors[educationDayTone(weekday)]}>
+        {weekdays.map((day) => (
+          <AppText key={day} variant="label" align="center" style={styles.weekday} color="text">
             {day}
           </AppText>
         ))}
@@ -61,17 +61,17 @@ export function EducationScheduleCalendar({ weeks, selectedDate, onSelect }: Pro
                       numberOfLines={2}
                       ellipsizeMode="tail"
                       adjustsFontSizeToFit
-                      minimumFontScale={0.7}
+                      minimumFontScale={0.85}
                     >
                       {item.title}
                     </AppText>
                     {item.instructor ? (
                       <AppText
                         style={styles.itemInstructor}
-                        numberOfLines={1}
+                        numberOfLines={2}
                         ellipsizeMode="tail"
                         adjustsFontSizeToFit
-                        minimumFontScale={0.7}
+                        minimumFontScale={0.85}
                       >
                         {item.instructor}
                       </AppText>
@@ -96,38 +96,38 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     overflow: 'hidden',
-    minHeight: 56,
-    paddingHorizontal: 3,
-    paddingVertical: 4,
+    minHeight: 66,
+    paddingHorizontal: 5,
+    paddingVertical: 6,
     borderWidth: 0,
     borderRightWidth: StyleSheet.hairlineWidth,
     backgroundColor: '#FFFFFF',
   },
-  date: { fontSize: 13, fontWeight: '600', marginBottom: 2, textAlign: 'left' },
-  holiday: { fontSize: 9, lineHeight: 11, marginBottom: 2, textAlign: 'left' },
+  date: { fontSize: 14, fontWeight: '600', marginBottom: 4, textAlign: 'left' },
+  holiday: { fontSize: 11, lineHeight: 14, marginBottom: 3, textAlign: 'left' },
   item: {
     alignSelf: 'stretch',
     minWidth: 0,
     overflow: 'hidden',
-    borderLeftWidth: 1,
+    borderLeftWidth: 2,
     borderLeftColor: rail,
-    paddingLeft: 3,
+    paddingLeft: 5,
   },
-  itemGap: { marginTop: 4 },
+  itemGap: { marginTop: 6 },
   itemTitle: {
     color: titleColor,
-    fontSize: 10,
-    lineHeight: 13,
+    fontSize: 12,
+    lineHeight: 16,
     fontWeight: '700',
     textAlign: 'left',
     width: '100%',
   },
   itemInstructor: {
     color: instructorColor,
-    fontSize: 9,
-    lineHeight: 11,
+    fontSize: 11,
+    lineHeight: 14,
     fontWeight: '400',
-    marginTop: 1,
+    marginTop: 2,
     textAlign: 'left',
     width: '100%',
   },

@@ -1,6 +1,6 @@
 import { seoulYmd, shiftMonth } from '../../schedule/scheduleModel';
 import type { EducationSchedule } from '../educationScheduleApi';
-import { buildEducationCalendar } from '../educationScheduleModel';
+import { buildEducationCalendar, educationDayTone } from '../educationScheduleModel';
 
 const schedule = (id: string, date: string): EducationSchedule => ({
   id, date, title: `교육 ${id}`, instructor: '강사',
@@ -8,7 +8,7 @@ const schedule = (id: string, date: string): EducationSchedule => ({
 });
 
 describe('education calendar', () => {
-  test('starts on Sunday and keeps multiple schedules with the supplied holiday', () => {
+  test('uses Monday–Friday weeks and keeps weekday holidays with the supplied schedules', () => {
     const first = schedule('a', '2026-12-25');
     const second = schedule('b', '2026-12-25');
     const weeks = buildEducationCalendar({
@@ -17,18 +17,23 @@ describe('education calendar', () => {
       holidays: [{ date: '2026-12-25', name: '성탄절' }],
     });
     expect(weeks).toHaveLength(5);
-    expect(weeks.every((week) => week.length === 7)).toBe(true);
-    expect(weeks[0][0]).toMatchObject({ ymd: '2026-11-29', inMonth: false, tone: 'sunday' });
-    expect(weeks[0][6]).toMatchObject({ ymd: '2026-12-05', tone: 'saturday' });
-    expect(weeks[3][5]).toMatchObject({ ymd: '2026-12-25', holiday: '성탄절', tone: 'sunday', schedules: [first, second] });
+    expect(weeks.every((week) => week.length === 5)).toBe(true);
+    expect(weeks[0][0]).toMatchObject({ ymd: '2026-11-30', inMonth: false, tone: 'weekday' });
+    expect(weeks[0][1]).toMatchObject({ ymd: '2026-12-01', inMonth: true, tone: 'weekday' });
+    expect(weeks[3][4]).toMatchObject({ ymd: '2026-12-25', holiday: '성탄절', tone: 'sunday', schedules: [first, second] });
+    expect(weeks.flat().some((cell) => cell.ymd === '2026-11-29' || cell.ymd === '2026-12-05' || cell.ymd === '2026-12-26')).toBe(false);
   });
 
-  test('a holiday takes precedence over the Saturday color', () => {
+  test('omits Saturday and Sunday columns, including weekend holidays such as 광복절', () => {
     const weeks = buildEducationCalendar({
       month: '2026-08', schedules: [], holidays: [{ date: '2026-08-15', name: '광복절' }],
     });
-    expect(weeks).toHaveLength(6);
-    expect(weeks[2][6]).toMatchObject({ ymd: '2026-08-15', holiday: '광복절', tone: 'sunday' });
+    expect(weeks).toHaveLength(5);
+    expect(weeks.every((week) => week.length === 5)).toBe(true);
+    expect(weeks[0][0]).toMatchObject({ ymd: '2026-08-03', inMonth: true });
+    expect(weeks.flat().some((cell) => cell.ymd === '2026-08-15')).toBe(false);
+    expect(educationDayTone(6, '광복절')).toBe('sunday');
+    expect(educationDayTone(6)).toBe('saturday');
   });
 
   test('uses Seoul today and moves across a year on the first day of the target month', () => {
