@@ -183,7 +183,7 @@ export function buildNativeMenuForSession(
   capabilities: NativeMenuCapabilities,
 ): NativeMenuSection[] {
   if (!user) return [];
-  // Keep the CRM menu limited to USER. GA operators get 본사 안내 (교육일정, and 원수사 연락처 for GA_STAFF).
+  // Keep the CRM menu limited to USER. GA operators get 업무편의 (교육일정, and 원수사 연락처 for GA_STAFF).
   if (user.role !== 'USER' && !canAccessNativeEducationSchedule(user)) return [];
 
   const withNewsletter = applyNewsletterPolicy(

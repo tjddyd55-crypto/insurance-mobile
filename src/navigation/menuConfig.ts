@@ -147,30 +147,6 @@ export const USER_APP_MENU: NativeMenuSection[] = [
   },
   {
     type: 'section',
-    id: 'hq-notices',
-    label: '본사 안내',
-    roles: EDUCATION_SCHEDULE_ROLES,
-    children: [
-      link({
-        id: 'education-schedule',
-        label: '교육일정',
-        legacyWebPath: '/education-schedule',
-        nativePath: '/education-schedule',
-        mode: 'NATIVE',
-        roles: EDUCATION_SCHEDULE_ROLES,
-      }),
-      link({
-        id: 'insurance-contacts',
-        label: '원수사 연락처',
-        legacyWebPath: '/insurance/contacts',
-        nativePath: '/insurance/contacts',
-        mode: 'NATIVE',
-        roles: ['USER', 'GA_STAFF'],
-      }),
-    ],
-  },
-  {
-    type: 'section',
     id: 'customers',
     label: '고객관리',
     roles: USER_ROLES,
@@ -332,8 +308,24 @@ export const USER_APP_MENU: NativeMenuSection[] = [
     type: 'section',
     id: 'convenience',
     label: '업무편의',
-    roles: USER_ROLES,
+    roles: EDUCATION_SCHEDULE_ROLES,
     children: [
+      link({
+        id: 'education-schedule',
+        label: '교육일정',
+        legacyWebPath: '/education-schedule',
+        nativePath: '/education-schedule',
+        mode: 'NATIVE',
+        roles: EDUCATION_SCHEDULE_ROLES,
+      }),
+      link({
+        id: 'insurance-contacts',
+        label: '원수사 연락처',
+        legacyWebPath: '/insurance/contacts',
+        nativePath: '/insurance/contacts',
+        mode: 'NATIVE',
+        roles: ['USER', 'GA_STAFF'],
+      }),
       link({
         id: 'sms-settings',
         label: '문자 발송',

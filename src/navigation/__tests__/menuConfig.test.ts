@@ -10,7 +10,6 @@ describe('menuConfig', () => {
   it('keeps USER primary menu labels in source order', () => {
     expect(listPrimaryMenuLabels()).toEqual([
       '할일 및 알림',
-      '본사 안내',
       '고객관리',
       '고객 상담',
       '소식지',
