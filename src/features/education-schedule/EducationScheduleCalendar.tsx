@@ -9,7 +9,7 @@ const toneColors = { sunday: 'danger', saturday: 'info', weekday: 'text' } as co
 const line = '#D1D5DB';
 const rail = '#64748B';
 const titleColor = '#111827';
-const instructorColor = '#1F2937';
+const instructorColor = '#4B5563';
 
 type Props = {
   weeks: ReturnType<typeof buildEducationCalendar>;
@@ -124,9 +124,9 @@ const styles = StyleSheet.create({
   },
   itemInstructor: {
     color: instructorColor,
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '600',
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontWeight: '500',
     marginTop: 2,
     textAlign: 'left',
     width: '100%',
