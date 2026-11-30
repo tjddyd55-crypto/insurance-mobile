@@ -22,7 +22,7 @@ Menu labels/order mirror insurance `buildAppMenuForSession` (USER).
 | 소식지 | 동적 게시판 | /portal/boards/:slug | /portal/boards/[slug] | NewslettersScreen(mode=board) | GET boards/:slug/newsletters | NATIVE | PARITY | LOSS_ADJUSTER 제외 메뉴 주입 |
 | 신청서 | 신청서 작성 | /application/documents | /application/documents | ApplicationDocumentsScreen | 동적 템플릿·고객 검색 매핑·필수값 검증·PDF 발급/공유 | NATIVE | PARITY | customer workspace scoped; search API picker |
 | 신청서 | 신청서 작성내역 | /application/documents/history | /application/documents/history | ApplicationHistoryScreen | 검색·원본 PDF 공유·입력값 불러오기/재발급 | NATIVE | PARITY | |
-| 신청서 | 렌트(사고대차) | # | /placeholder/rent | PlaceholderScreen | — | DISABLED | NOT_STARTED | |
+| 신청서 | 렌트(사고대차) | — | /placeholder/rent | (메뉴 미노출) | — | HIDDEN | REMOVED_FROM_MENU | 메뉴에서만 숨김. placeholder 라우트·파일은 유지. |
 | 팀관리 | 팀원리스트 | /team/members | /team/members | TeamMembersScreen | members/create/join/kick/transfer/leave/disband team APIs | NATIVE | PARITY | |
 | 팀관리 | 팀 게시판 | /team/posts | /team/posts | TeamPostsScreen | posts/comments/presign/create/update/delete | NATIVE | NEAR_PARITY | 글 삭제 Native 구현; 수정 시 첨부 변경은 API 없음 backlog |
 | 팀관리 | 팀 자료 | /team/files | /team/files | TeamFilesScreen | GET /api/teams/files + shareRemoteFile | NATIVE | PARITY | open/share |

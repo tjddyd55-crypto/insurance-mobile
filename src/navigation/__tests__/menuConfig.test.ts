@@ -57,9 +57,7 @@ describe('menuConfig', () => {
     expect(section?.children.every((child) => child.mode === 'NATIVE')).toBe(true);
   });
 
-  it('marks rent as DISABLED', () => {
-    const rent = findMenuLinkByNativePath('/placeholder/rent');
-    expect(rent?.mode).toBe('DISABLED');
-    expect(rent?.badge).toBe('개발중');
+  it('hides the rent placeholder from the menu', () => {
+    expect(findMenuLinkByNativePath('/placeholder/rent')).toBeUndefined();
   });
 });

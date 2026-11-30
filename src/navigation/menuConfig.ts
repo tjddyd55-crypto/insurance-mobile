@@ -272,15 +272,6 @@ export const USER_APP_MENU: NativeMenuSection[] = [
         nativePath: '/application/documents/history',
         mode: 'NATIVE',
       }),
-      link({
-        id: 'rent-placeholder',
-        label: '렌트(사고대차)',
-        legacyWebPath: '#',
-        nativePath: '/placeholder/rent',
-        mode: 'DISABLED',
-        disabled: true,
-        badge: '개발중',
-      }),
     ],
   },
   {
