@@ -106,7 +106,7 @@ export const USER_APP_MENU: NativeMenuSection[] = [
     type: 'section',
     id: 'tasks-alerts',
     label: '할일 및 알림',
-    roles: EDUCATION_SCHEDULE_ROLES,
+    roles: USER_ROLES,
     children: [
       link({
         id: 'ta-call',
@@ -130,14 +130,6 @@ export const USER_APP_MENU: NativeMenuSection[] = [
         mode: 'NATIVE',
       }),
       link({
-        id: 'education-schedule',
-        label: '교육일정',
-        legacyWebPath: '/education-schedule',
-        nativePath: '/education-schedule',
-        mode: 'NATIVE',
-        roles: EDUCATION_SCHEDULE_ROLES,
-      }),
-      link({
         id: 'memo',
         label: '메모',
         legacyWebPath: '/memo',
@@ -150,6 +142,30 @@ export const USER_APP_MENU: NativeMenuSection[] = [
         legacyWebPath: '/notifications',
         nativePath: '/notifications',
         mode: 'NATIVE',
+      }),
+    ],
+  },
+  {
+    type: 'section',
+    id: 'hq-notices',
+    label: '본사 안내',
+    roles: EDUCATION_SCHEDULE_ROLES,
+    children: [
+      link({
+        id: 'education-schedule',
+        label: '교육일정',
+        legacyWebPath: '/education-schedule',
+        nativePath: '/education-schedule',
+        mode: 'NATIVE',
+        roles: EDUCATION_SCHEDULE_ROLES,
+      }),
+      link({
+        id: 'insurance-contacts',
+        label: '원수사 연락처',
+        legacyWebPath: '/insurance/contacts',
+        nativePath: '/insurance/contacts',
+        mode: 'NATIVE',
+        roles: ['USER', 'GA_STAFF'],
       }),
     ],
   },
@@ -324,13 +340,6 @@ export const USER_APP_MENU: NativeMenuSection[] = [
         legacyWebPath: '/sms/settings',
         nativePath: '/sms/settings',
         mode: 'PC_ONLY',
-      }),
-      link({
-        id: 'insurance-contacts',
-        label: '원수사 연락처',
-        legacyWebPath: '/insurance/contacts',
-        nativePath: '/insurance/contacts',
-        mode: 'NATIVE',
       }),
       link({
         id: 'account-credentials',

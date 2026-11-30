@@ -10,6 +10,7 @@ describe('menuConfig', () => {
   it('keeps USER primary menu labels in source order', () => {
     expect(listPrimaryMenuLabels()).toEqual([
       '할일 및 알림',
+      '본사 안내',
       '고객관리',
       '고객 상담',
       '소식지',
@@ -37,6 +38,8 @@ describe('menuConfig', () => {
     expect(filterMenuForRole(USER_APP_MENU, 'USER').length).toBeGreaterThan(0);
     const adminLinks = filterMenuForRole(USER_APP_MENU, 'GA_ADMIN').flatMap((section) => section.children);
     expect(adminLinks.map((item) => item.nativePath)).toEqual(['/education-schedule']);
+    const staffLinks = filterMenuForRole(USER_APP_MENU, 'GA_STAFF').flatMap((section) => section.children);
+    expect(staffLinks.map((item) => item.nativePath)).toEqual(['/education-schedule', '/insurance/contacts']);
   });
 
   it('maps native paths and keeps legacyWebPath', () => {
