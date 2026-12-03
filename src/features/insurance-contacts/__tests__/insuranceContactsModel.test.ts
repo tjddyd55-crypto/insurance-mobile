@@ -24,3 +24,12 @@ describe('insuranceContactsModel', () => {
     expect(buildTelHref('010-1234-5678')).toBe('tel:01012345678');
   });
 });
+
+test('general request details are normalized and searchable independently', () => {
+  const general = normalizeCompanyDirectoryEntry({ id: 3, name: '삼성화재 일반', category: 'GENERAL', general: { description: '일반보험 설계의뢰 정보\n담당자명: "담당자A"\n업무 안내 및 특이사항: "필수서류"', phone: '', fax: '0505-123-4567', email: 'example@example.com' } })!;
+  expect(categoryOf(general)).toBe('GENERAL');
+  expect(general.general?.fax).toBe('0505-123-4567');
+  expect(companyMatches(general, '담당자A')).toBe(true);
+  expect(companyMatches(general, '필수서류')).toBe(true);
+  expect(companyMatches(general, 'example@example.com')).toBe(true);
+});

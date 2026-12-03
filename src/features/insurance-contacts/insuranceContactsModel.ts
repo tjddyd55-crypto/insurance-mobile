@@ -1,5 +1,6 @@
 import { formatPhone as formatInsuranceContactPhone } from './formatInsuranceContactPhone';
 import type { CompanyDirectoryEntry, InsuranceCategory } from './types';
+import { decodeGeneralRequest } from './generalRequestFields';
 
 export { formatInsuranceContactPhone as formatPhone };
 
@@ -9,7 +10,9 @@ export function normalizeCompanyDirectoryEntry(value: unknown): CompanyDirectory
   const id = Number(row.id);
   const name = String(row.name ?? '').trim();
   if (!Number.isFinite(id) || !name) return null;
+  const rawGeneral = row.general && typeof row.general === 'object' && !Array.isArray(row.general) ? row.general as Record<string, unknown> : null;
   return {
+    ...(rawGeneral ? { general: { description: String(rawGeneral.description ?? ''), phone: String(rawGeneral.phone ?? ''), fax: String(rawGeneral.fax ?? ''), email: String(rawGeneral.email ?? '') } } : {}),
     id, name, companyCode: String(row.companyCode ?? row.company_code ?? ''), category: String(row.category ?? ''),
     customerCenter: String(row.customerCenter ?? row.customer_center ?? '').trim(),
     systemPhone: String(row.systemPhone ?? row.system_phone ?? '').trim(),
@@ -41,6 +44,7 @@ export function categoryOf(entry: CompanyDirectoryEntry): InsuranceCategory {
 export function companyMatches(entry: CompanyDirectoryEntry, query: string): boolean {
   const keyword = query.trim().toLowerCase().replace(/\s/g, '');
   if (!keyword) return true;
-  return [entry.name, entry.customerCenter, entry.systemPhone, entry.incallNumber, ...entry.contacts.flatMap((contact) => [contact.name, contact.position, contact.phone])]
+  const generalValues = categoryOf(entry) === 'GENERAL' && entry.general ? Object.values(decodeGeneralRequest(entry.general)) : [];
+  return [entry.name, entry.customerCenter, entry.systemPhone, entry.incallNumber, ...generalValues, ...entry.contacts.flatMap((contact) => [contact.name, contact.position, contact.phone])]
     .some((value) => value.toLowerCase().replace(/\s/g, '').includes(keyword));
 }
