@@ -383,6 +383,8 @@ function NewsletterDetailModal({
                 ref={detailScrollRef}
                 onScroll={detailScrollHandler}
                 scrollEventThrottle={16}
+                pinchGestureEnabled={false}
+                bouncesZoom={false}
                 contentContainerStyle={[
                   styles.content,
                   styles.detailContent,
