@@ -1,0 +1,19 @@
+name: Newsletter continuous pinch QA
+on:
+  push:
+    branches:
+      - qa/newsletter-continuous-pinch-20261203
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.19.0
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test -- --runInBand src/components/__tests__/newsDetailZoomMath.test.ts src/components/__tests__/newsDetailImageViewerModal.test.ts src/features/newsletters/__tests__
