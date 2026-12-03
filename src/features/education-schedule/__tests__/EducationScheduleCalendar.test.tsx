@@ -54,3 +54,26 @@ test('month-grid is Monday–Friday and wraps title and instructor onto at most 
   expect(ui.queryByText('토')).toBeNull();
   expect(ui.queryByText('일')).toBeNull();
 });
+
+
+test('highlight and important events show text labels without changing ordinary events', () => {
+  const event = { date: '2026-12-03', instructor: '', publicScope: 'BRANCH' as const, scopeId: 1, canEdit: false, canDelete: false };
+  const weeks = buildEducationCalendar({
+    month: '2026-12', holidays: [],
+    schedules: [
+      { ...event, id: 'one', title: '핵심 교육', emphasis: 'important' },
+      { ...event, id: 'two', title: '주요 교육', emphasis: 'highlight' },
+      { ...event, id: 'three', title: '일반 일정' },
+    ],
+  });
+  const ui = render(
+    <SafeAreaProvider initialMetrics={metrics}>
+      <DesignSystemProvider>
+        <EducationScheduleCalendar weeks={weeks} selectedDate="2026-12-03" onSelect={() => undefined} />
+      </DesignSystemProvider>
+    </SafeAreaProvider>,
+  );
+  expect(ui.getByText('중요 ★')).toBeTruthy();
+  expect(ui.getByText('강조')).toBeTruthy();
+  expect(ui.getByText('일반 일정')).toBeTruthy();
+});

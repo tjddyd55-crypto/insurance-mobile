@@ -12,7 +12,7 @@ import { AppText, Button, Inline, Screen, Stack } from '../../design-system';
 import { canAccessNativeEducationSchedule } from '../../navigation/nativeMenuPolicy';
 import { formatDayTitle, formatMonthTitle, seoulYmd, shiftMonth } from '../schedule/scheduleModel';
 import { EducationScheduleCalendar } from './EducationScheduleCalendar';
-import { loadEducationMonth } from './educationScheduleApi';
+import { educationEmphasisPresentation, loadEducationMonth } from './educationScheduleApi';
 import { buildEducationCalendar } from './educationScheduleModel';
 
 export function EducationScheduleScreen() {
@@ -78,9 +78,12 @@ function EducationScheduleContent({ token, userId, gaId, role }: Session) {
           <Stack gap="sm">
             <AppText variant="sectionTitle">{formatDayTitle(selectedDate)}</AppText>
             {selectedHoliday ? <AppText color="danger">{selectedHoliday}</AppText> : null}
-            {selectedSchedules.length ? selectedSchedules.map((row) => (
-              <View key={row.id} style={{ borderLeftWidth: 3, borderLeftColor: '#64748B', paddingLeft: 8, backgroundColor: '#FFFFFF' }}>
+            {selectedSchedules.length ? selectedSchedules.map((row) => {
+              const emphasis = educationEmphasisPresentation(row.emphasis);
+              return (
+              <View key={row.id} style={{ borderLeftWidth: 3, borderLeftColor: emphasis?.borderLeftColor ?? '#64748B', paddingLeft: 8, backgroundColor: emphasis?.backgroundColor ?? '#FFFFFF' }}>
                 <Stack gap="xs">
+                  {emphasis && <AppText style={{ color: emphasis.textColor, fontWeight: '700', fontSize: 12 }}>{emphasis.label}</AppText>}
                   <AppText style={{ color: '#111827', fontWeight: '700', fontSize: 15 }}>{row.title}</AppText>
                   {row.instructor ? (
                     <AppText style={{ color: '#4B5563', fontWeight: '400', fontSize: 13, marginTop: 2 }}>
@@ -89,7 +92,8 @@ function EducationScheduleContent({ token, userId, gaId, role }: Session) {
                   ) : null}
                 </Stack>
               </View>
-            )) : <AppText color="textSecondary">등록된 교육일정이 없습니다.</AppText>}
+              );
+            }) : <AppText color="textSecondary">등록된 교육일정이 없습니다.</AppText>}
           </Stack>
         )}
       </Stack>
