@@ -157,3 +157,10 @@ export function clampTranslation(
     y: Math.min(maxY, Math.max(-maxY, safeTranslateY)),
   };
 }
+
+/** The gesture's activation scale is not guaranteed to be exactly 1. Preserve the last displayed fractional scale. */
+export function continuousNewsPinchScale(startScale: number, gestureStartScale: number, gestureScale: number): number {
+  'worklet';
+  if (!Number.isFinite(gestureScale) || gestureScale <= 0 || !Number.isFinite(gestureStartScale) || gestureStartScale <= 0) return clampNewsDetailZoomScale(startScale);
+  return clampNewsDetailZoomScale(startScale * gestureScale / gestureStartScale);
+}

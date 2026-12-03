@@ -3,6 +3,7 @@ const {
   NEWS_DETAIL_ZOOM_MIN,
   NEWS_DETAIL_ZOOM_MAX,
   clampNewsDetailZoomScale,
+  continuousNewsPinchScale,
   calculateContainRenderedSize,
   calculatePanBounds,
   clampTranslation,
@@ -135,5 +136,18 @@ describe('newsDetailZoomMath', () => {
     );
     expect(roundTrip.x).toBeCloseTo(focalPage.x, 4);
     expect(roundTrip.y).toBeCloseTo(focalPage.y, 4);
+  });
+});
+
+describe('continuous pinch scale', () => {
+  it('keeps arbitrary fractions and does not jump at activation', () => {
+    expect(continuousNewsPinchScale(1.17, 1.04, 1.04)).toBeCloseTo(1.17);
+    expect(continuousNewsPinchScale(1.17, 1.04, 1.09)).toBeCloseTo(1.22625);
+    expect(continuousNewsPinchScale(1.22625, 1, 1.02)).toBeCloseTo(1.250775);
+  });
+  it('clamps only at min and max and preserves scale for invalid input', () => {
+    expect(continuousNewsPinchScale(1.22, 1, .4)).toBe(1);
+    expect(continuousNewsPinchScale(1.22, 1, 4)).toBe(3);
+    expect(continuousNewsPinchScale(1.22, 1, NaN)).toBe(1.22);
   });
 });

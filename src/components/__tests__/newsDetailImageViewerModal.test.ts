@@ -41,3 +41,12 @@ describe('NewsDetailImageViewerModal', () => {
     );
   });
 });
+
+it('commits the last displayed scale without a release animation', () => {
+ const source = readSource('NewsDetailImageViewerModal.tsx');
+ expect(source).toContain('continuousNewsPinchScale');
+ expect(source).not.toContain('withTiming');
+ const finalize = source.slice(source.indexOf('.onFinalize'), source.indexOf('const panGesture'));
+ expect(finalize).toContain('savedScale.value = scale.value');
+ expect(finalize).not.toMatch(/scale\.value\s*=/);
+});

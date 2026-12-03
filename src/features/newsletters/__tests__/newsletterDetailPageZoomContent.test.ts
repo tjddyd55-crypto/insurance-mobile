@@ -70,3 +70,11 @@ describe('NewsletterDetailPageZoomContent', () => {
     expect(zoomIndex).toBeGreaterThan(headerIndex);
   });
 });
+
+it('does not reapply focal point or scale on release, and disables native iOS pinch', () => {
+  const hook = readSource('useNewsletterDetailPageZoom.ts');
+  expect(hook).toMatch(/continuousNewsPinchScale/);
+  const finalize = hook.slice(hook.indexOf('.onFinalize'), hook.indexOf('const horizontalPanGesture'));
+  expect(finalize).not.toMatch(/scrollTo\(|event\.focal|scale\.value\s*=/);
+  expect(readSource('NewslettersScreen.tsx')).toContain('pinchGestureEnabled={false}');
+});

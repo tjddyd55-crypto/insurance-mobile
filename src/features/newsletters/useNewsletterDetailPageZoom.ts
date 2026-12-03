@@ -10,7 +10,7 @@ import {
 
 import {
   NEWS_DETAIL_ZOOM_MIN,
-  clampNewsDetailZoomScale,
+  continuousNewsPinchScale,
 } from '../../components/newsDetailZoomMath';
 
 type Options = {
@@ -31,6 +31,7 @@ export function useNewsletterDetailPageZoom({
   const scrollRef = useAnimatedRef<ScrollView>();
   const scale = useSharedValue(NEWS_DETAIL_ZOOM_MIN);
   const startScale = useSharedValue(NEWS_DETAIL_ZOOM_MIN);
+  const gestureStartScale = useSharedValue(1);
   const translateX = useSharedValue(0);
   const startTranslateX = useSharedValue(0);
   const scrollY = useSharedValue(0);
@@ -52,13 +53,15 @@ export function useNewsletterDetailPageZoom({
     .onStart((event) => {
       'worklet';
       startScale.value = scale.value;
+      gestureStartScale.value = event.scale > 0 ? event.scale : 1;
       const localFocalX = event.focalX - contentLeft;
       focalContentX.value = (localFocalX - translateX.value) / scale.value;
       focalContentY.value = (scrollY.value + event.focalY - contentTop) / scale.value;
     })
     .onUpdate((event) => {
       'worklet';
-      const nextScale = clampNewsDetailZoomScale(startScale.value * event.scale);
+      if (event.numberOfPointers < 2 || !Number.isFinite(event.focalX) || !Number.isFinite(event.focalY)) return;
+      const nextScale = continuousNewsPinchScale(startScale.value, gestureStartScale.value, event.scale);
       const localFocalX = event.focalX - contentLeft;
       const unclampedTranslateX = localFocalX - focalContentX.value * nextScale;
       const minTranslateX = availableWidth - availableWidth * nextScale;
@@ -70,11 +73,11 @@ export function useNewsletterDetailPageZoom({
       translateX.value = nextTranslateX;
       scrollTo(scrollRef, 0, Math.max(0, nextScrollY), false);
     })
-    .onEnd((event) => {
+    .onFinalize(() => {
       'worklet';
-      const nextScrollY =
-        contentTop + focalContentY.value * scale.value - event.focalY;
-      scrollTo(scrollRef, 0, Math.max(0, nextScrollY), false);
+      // A release event may contain the remaining finger's focal point. Never apply it.
+      // Preserve the last rendered fractional scale and scroll/translation.
+      startScale.value = scale.value;
     });
 
   const horizontalPanGesture = Gesture.Pan()
