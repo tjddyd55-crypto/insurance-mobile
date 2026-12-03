@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, Linking, RefreshControl, StyleSheet, View } from 'react-native';
+import { decodeGeneralRequest, hasGeneralRequest } from './generalRequestFields';
 import * as Clipboard from 'expo-clipboard';
 import { useQuery } from '@tanstack/react-query';
 
@@ -70,9 +71,14 @@ function GaInsuranceContactsScreen() {
     await Clipboard.setStringAsync(phone);
     setMessage('전화번호를 복사했습니다.');
   }
+  async function copyGeneral(value: string) {
+    await Clipboard.setStringAsync(value);
+    setMessage('복사했습니다.');
+  }
 
   const renderItem = useCallback(
     ({ item }: { item: CompanyDirectoryEntry }) => (
+      categoryOf(item) === 'GENERAL' ? <GeneralInsuranceCard entry={item} onCopy={(value) => void copyGeneral(value)} styles={styles} /> :
       <CompanyCard entry={item} onCopy={(phone) => void copyPhone(phone)} styles={styles} />
     ),
     [styles],
@@ -161,6 +167,38 @@ function GaInsuranceContactsScreen() {
       </Screen>
     </View>
   );
+}
+
+function GeneralInsuranceCard({ entry, onCopy, styles }: {
+  entry: CompanyDirectoryEntry;
+  onCopy: (value: string) => void;
+  styles: ReturnType<typeof createStyles>;
+}) {
+  const g = decodeGeneralRequest(entry.general);
+  const textRows = [
+    ['담당자', g.manager], ['업무시간', g.businessHours], ['전화 상담', g.callHours], ['팩스 접수', g.faxHours],
+    ['설계의뢰 방법', g.method], ['업무 안내 및 특이사항', g.notes], ['방문일', entry.visitInfo],
+  ];
+  const oldPhones = [['기존 고객센터', entry.customerCenter], ['기존 전산문의', entry.systemPhone], ['기존 인콜', entry.incallNumber]];
+  return <Card variant="elevated">
+    <Stack gap="md">
+      <AppText variant="heading">{entry.name}</AppText>
+      {g.phone.trim() ? <PhoneRow label="전화번호" phone={g.phone} onCopy={onCopy} styles={styles} /> : null}
+      {g.fax.trim() ? <Inline align="center" style={styles.phoneRow}>
+        <AppText color="textSecondary" style={styles.label}>FAX</AppText><AppText style={styles.value}>{formatPhone(g.fax)}</AppText>
+        <CopyIconButton accessibilityLabel="팩스번호 복사" onPress={() => onCopy(formatPhone(g.fax))} />
+      </Inline> : null}
+      {g.email.trim() ? <Inline align="center" style={styles.phoneRow}>
+        <AppText color="textSecondary" style={styles.label}>이메일</AppText><AppText style={styles.value}>{g.email}</AppText>
+        <CopyIconButton accessibilityLabel="이메일 복사" onPress={() => onCopy(g.email)} />
+        {/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(g.email) ? <Button label="메일" size="sm" variant="secondary" onPress={() => { void Linking.openURL('mailto:' + encodeURIComponent(g.email)).catch(() => {}); }} /> : null}
+      </Inline> : null}
+      {textRows.filter(([,value]) => value.trim()).map(([label,value]) => <Stack key={label} gap="xs"><AppText color="textSecondary" variant="label">{label}</AppText><AppText>{value}</AppText></Stack>)}
+      {oldPhones.filter(([,phone]) => phone.trim()).map(([label,phone]) => <PhoneRow key={label} label={label} phone={phone} onCopy={onCopy} styles={styles} />)}
+      {entry.contacts.map((contact,index) => <PhoneRow key={contact.id || index} label={[contact.position,contact.name].filter(Boolean).join(' · ') || '기존 담당자'} phone={contact.phone} onCopy={onCopy} styles={styles} />)}
+      {!hasGeneralRequest(g) ? <AppText variant="caption">등록된 설계의뢰 정보가 없습니다.</AppText> : null}
+    </Stack>
+  </Card>;
 }
 
 function CompanyCard({
