@@ -1,5 +1,5 @@
 import { apiRequest } from "../../../api/client";
-import { openClaimEntry } from "../ClaimCaseEditor";
+import { openClaimEntry } from "../claimCaseApi";
 
 jest.mock("../../../api/client", () => ({ apiRequest: jest.fn() }));
 

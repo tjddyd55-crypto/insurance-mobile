@@ -10,54 +10,12 @@ import { AppText, Button, Card, Inline, Screen, Stack, TextField } from "../../d
 import { KeyboardAwareModal } from "../../design-system/components/KeyboardAwareModal";
 import { downloadRemoteFile, shareRemoteFile } from "../files/remoteFileSharing";
 
-type Person = { name: string; ssn: string; phone: string };
-type CommonData = {
-  insured: Person;
-  contractor: Person;
-  beneficiary: Person;
-  contractorMode: "same" | "different";
-  beneficiaryMode: "insured" | "contractor" | "custom";
-  claimData: Record<string, string>;
-  paymentData: Record<string, string>;
-};
+import type { Attachment, ClaimCase, CommonData, Company, Request } from "./claimCaseApi";
+
 type SignatureStatus = {
   requestId: number;
   requiredSigners: { role: string; label: string; personName: string; state: "missing" | "signed" | "stale" }[];
 };
-type Attachment = { id: string; fileName: string; contentType: string; rotation?: number };
-type Request = { id: number; insuranceCompanyId: number; companyName: string | null; generated: boolean };
-type ClaimCase = {
-  id: number;
-  customerId: number | null;
-  commonData: CommonData;
-  attachments: Attachment[];
-  requests: Request[];
-};
-type Company = { id: number; companyName: string; companyType: string; ready: boolean; reason: string };
-
-export type ClaimEntry =
-  | { kind: "new"; customerId: number }
-  | { kind: "resume" | "reclaim"; caseId: number }
-  | { kind: "customer_app"; customerId: number; requestId: number };
-
-export async function openClaimEntry(token: string, entry: ClaimEntry) {
-  if (entry.kind === "resume" || entry.kind === "reclaim") {
-    const path = `/api/insurance-claim/cases/${entry.caseId}`;
-    return apiRequest<{ case: ClaimCase }>(entry.kind === "reclaim" ? `${path}/reclaim` : path, {
-      token, method: entry.kind === "reclaim" ? "POST" : "GET",
-    });
-  }
-  if (!("customerId" in entry)) throw new Error("고객을 선택해 주세요.");
-  return apiRequest<{ case: ClaimCase }>("/api/insurance-claim/cases", {
-    token, method: "POST",
-    body: JSON.stringify({
-      customerId: entry.customerId,
-      entryType: entry.kind,
-      customerClaimRequestId: entry.kind === "customer_app" ? entry.requestId : undefined,
-    }),
-  });
-}
-
 const PERSON_FIELDS = [["name", "이름"], ["ssn", "주민등록번호"], ["phone", "연락처"]] as const;
 const ACCIDENT_FIELDS = [["accidentDatetime", "사고일시"], ["accidentPlace", "사고장소"], ["description", "사고경위"]] as const;
 const BANK_FIELDS = [["bankName", "은행"], ["accountNumber", "계좌번호"], ["accountHolder", "예금주"]] as const;

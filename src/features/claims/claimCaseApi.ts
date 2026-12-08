@@ -1,0 +1,46 @@
+import { apiRequest } from "../../api/client";
+
+type Person = { name: string; ssn: string; phone: string };
+export type CommonData = {
+  insured: Person;
+  contractor: Person;
+  beneficiary: Person;
+  contractorMode: "same" | "different";
+  beneficiaryMode: "insured" | "contractor" | "custom";
+  claimData: Record<string, string>;
+  paymentData: Record<string, string>;
+};
+export type Attachment = { id: string; fileName: string; contentType: string; rotation?: number };
+export type Request = { id: number; insuranceCompanyId: number; companyName: string | null; generated: boolean };
+export type ClaimCase = {
+  id: number;
+  customerId: number | null;
+  commonData: CommonData;
+  attachments: Attachment[];
+  requests: Request[];
+};
+export type Company = { id: number; companyName: string; companyType: string; ready: boolean; reason: string };
+
+export type ClaimEntry =
+  | { kind: "new"; customerId: number }
+  | { kind: "resume" | "reclaim"; caseId: number }
+  | { kind: "customer_app"; customerId: number; requestId: number };
+
+export async function openClaimEntry(token: string, entry: ClaimEntry) {
+  if (entry.kind === "resume" || entry.kind === "reclaim") {
+    const path = `/api/insurance-claim/cases/${entry.caseId}`;
+    return apiRequest<{ case: ClaimCase }>(entry.kind === "reclaim" ? `${path}/reclaim` : path, {
+      token, method: entry.kind === "reclaim" ? "POST" : "GET",
+    });
+  }
+  if (!("customerId" in entry)) throw new Error("고객을 선택해 주세요.");
+  return apiRequest<{ case: ClaimCase }>("/api/insurance-claim/cases", {
+    token, method: "POST",
+    body: JSON.stringify({
+      customerId: entry.customerId,
+      entryType: entry.kind,
+      customerClaimRequestId: entry.kind === "customer_app" ? entry.requestId : undefined,
+    }),
+  });
+}
+

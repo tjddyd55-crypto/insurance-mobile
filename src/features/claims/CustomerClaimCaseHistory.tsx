@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { apiRequest } from "../../api/client";
 import { AppText, Button, Card, Inline, Stack } from "../../design-system";
-import type { ClaimEntry } from "./ClaimCaseEditor";
+import type { ClaimEntry } from "./claimCaseApi";
 import { formatClaimDate } from "./claimsModel";
 
 type ClaimCaseHistoryRow = {
