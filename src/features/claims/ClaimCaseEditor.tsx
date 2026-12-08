@@ -1,8 +1,10 @@
+import { File } from "expo-file-system";
 import * as DocumentPicker from "expo-document-picker";
 import { useState } from "react";
-import { Image, Share, StyleSheet, View } from "react-native";
+import { Image, Linking, Share, StyleSheet, View } from "react-native";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
+import { NewsDetailImageViewerModal } from "../../components/NewsDetailImageViewerModal";
 import { apiRequest, resolveApiUrl } from "../../api/client";
 import { AppText, Button, Card, Inline, Screen, Stack, TextField } from "../../design-system";
 import { KeyboardAwareModal } from "../../design-system/components/KeyboardAwareModal";
@@ -162,7 +164,36 @@ export function ClaimCaseEditor({ record, token, onClose }: {
     onSuccess: () => setFileNotice("PDF 파일을 준비했습니다."),
     onError: () => setFileNotice("PDF 파일을 가져오지 못했습니다."),
   });
-  const busy = signLink.isPending || save.isPending || pickFiles.isPending || importFile.isPending || generate.isPending || transfer.isPending;
+  const [imageUri, setImageUri] = useState<string | null>(null);
+  const imagePreview = useMutation({
+    mutationFn: (file: Attachment) => downloadRemoteFile({
+      url: resolveApiUrl(`${path}/attachments/${encodeURIComponent(file.id)}/file`),
+      fileName: file.fileName,
+      mimeType: file.contentType,
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+    onSuccess: (result) => setImageUri(result.uri),
+  });
+  const closeImage = () => {
+    if (imageUri) {
+      const file = new File(imageUri);
+      if (file.exists) file.delete();
+    }
+    setImageUri(null);
+  };
+  const pdfPreview = useMutation({
+    mutationFn: async ({ requestId, kind }: { requestId: number; kind: "claim" | "consent" | "full" }) => {
+      const response = await apiRequest<{ url: string }>(`${path}/requests/${requestId}/documents/${kind}/link`, { token });
+      const origin = new URL(resolveApiUrl("/"));
+      const url = new URL(response.url, origin);
+      if (url.protocol !== "https:" || url.origin !== origin.origin ||
+          !/^\/api\/public\/claim-documents\/[^/]+$/.test(url.pathname)) {
+        throw new Error("PDF 미리보기 주소를 확인하지 못했습니다.");
+      }
+      await Linking.openURL(url.href);
+    },
+  });
+  const busy = imagePreview.isPending || pdfPreview.isPending || signLink.isPending || save.isPending || pickFiles.isPending || importFile.isPending || generate.isPending || transfer.isPending;
   const changeAttachments = (items: Attachment[]) => {
     setAttachments(items);
     setAttachmentChanges(true);
@@ -191,6 +222,7 @@ export function ClaimCaseEditor({ record, token, onClose }: {
 
   return (
     <KeyboardAwareModal visible animationType="slide" onRequestClose={() => { if (!busy) onClose(); }}>
+      {imageUri ? <NewsDetailImageViewerModal visible imageUrl={imageUri} onClose={closeImage} /> : null}
       <Screen scroll>
         <Stack gap="md">
           <Inline justify="space-between">
@@ -299,6 +331,10 @@ export function ClaimCaseEditor({ record, token, onClose }: {
                     style={[styles.thumbnail, { transform: [{ rotate: `${file.rotation ?? 0}deg` }] }]}
                   />
                 ) : null}
+                {file.contentType.startsWith("image/") ? (
+                  <Button label="사진 확대" variant="secondary" disabled={busy}
+                    onPress={() => imagePreview.mutate(file)} />
+                ) : null}
                 <Inline>
                   <Button label="위로" size="sm" variant="secondary" disabled={busy || index === 0}
                     onPress={() => {
@@ -324,16 +360,21 @@ export function ClaimCaseEditor({ record, token, onClose }: {
               <Stack gap="xs">
                 <AppText variant="label">{item.companyName ?? "보험회사 PDF"}</AppText>
                 {([["claim", "청구서"], ["consent", "동의서"], ["full", "첨부 포함 전체"]] as const).map(([kind, label]) => (
-                  <Inline key={kind}>
+                  <Stack gap="xs" key={kind}>
+                    <Button label={`${label} 미리보기`} size="sm" variant="secondary" disabled={busy}
+                      onPress={() => pdfPreview.mutate({ requestId: item.id, kind })} />
+                    <Inline>
                     <Button label={`${label} 저장`} size="sm" variant="secondary" disabled={busy}
                       onPress={() => transfer.mutate({ request: item, kind, share: false })} />
                     <Button label="공유" size="sm" variant="secondary" disabled={busy}
                       onPress={() => transfer.mutate({ request: item, kind, share: true })} />
-                  </Inline>
+                    </Inline>
+                  </Stack>
                 ))}
               </Stack>
             </Card>
           ))}
+          {imagePreview.isError || pdfPreview.isError ? <AppText color="textSecondary">미리보기를 열지 못했습니다.</AppText> : null}
           {fileNotice ? <AppText>{fileNotice}</AppText> : null}
           {save.isError ? <AppText color="textSecondary">청구 정보를 모두 저장하지 못했습니다. 다시 시도해 주세요.</AppText> : null}
           {saved ? <AppText color="success">청구 정보를 저장했습니다.</AppText> : null}
