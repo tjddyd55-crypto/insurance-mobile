@@ -12,6 +12,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useAuth } from "../../auth/AuthProvider";
 import { resolveApiUrl } from "../../api/client";
+import { ClaimCaseEditor, openClaimEntry, type ClaimEntry } from "./ClaimCaseEditor";
 import { CustomerClaimCaseHistory } from "./CustomerClaimCaseHistory";
 import { AppHeader } from "../../components/AppHeader";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -76,6 +77,14 @@ export function ClaimsScreen({
   const [customerId, setCustomerId] = useState<number | null>(
     initialCustomerId,
   );
+  const [editor, setEditor] = useState<Awaited<ReturnType<typeof openClaimEntry>>["case"] | null>(null);
+  const openEditor = useMutation({
+    mutationFn: (entry: ClaimEntry) => {
+      if (!token) throw new Error("로그인이 필요합니다.");
+      return openClaimEntry(token, entry);
+    },
+    onSuccess: (result) => setEditor(result.case),
+  });
   const [status, setStatus] = useState<ClaimStatus | "">("");
   const [picker, setPicker] = useState(false);
   const [search, setSearch] = useState("");
@@ -263,6 +272,12 @@ export function ClaimsScreen({
   }
   return (
     <View style={styles.root}>
+      {editor && token ? (
+        <ClaimCaseEditor key={editor.id} record={editor} token={token} onClose={() => {
+          setEditor(null);
+          void client.invalidateQueries({ queryKey: ["insurance-claim-cases", customerId] });
+        }} />
+      ) : null}
       <AppHeader
         title="청구관리"
         showMenu={!initialCustomerId}
@@ -359,7 +374,13 @@ export function ClaimsScreen({
                 </Card>
               ) : null}
               {customerId && token ? (
-                <CustomerClaimCaseHistory customerId={customerId} token={token} />
+                <Stack gap="sm">
+                  <Button label="신규 청구" loading={openEditor.isPending}
+                    onPress={() => openEditor.mutate({ kind: "new", customerId })} />
+                  {openEditor.isError ? <AppText color="textSecondary">청구를 열 수 없습니다.</AppText> : null}
+                  <CustomerClaimCaseHistory customerId={customerId} token={token}
+                    onOpen={(entry) => openEditor.mutate(entry)} busy={openEditor.isPending} />
+                </Stack>
               ) : null}
               {customerId ? (
                 <CustomerClaimConnectionCard

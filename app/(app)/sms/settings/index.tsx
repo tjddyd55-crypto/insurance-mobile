@@ -1,5 +1,5 @@
-import { SmsPcOnlyScreen } from '../../../../src/features/sms/SmsPcOnlyScreen';
+import { NativeSmsAiScreen } from '../../../../src/features/sms/NativeSmsAiScreen';
 
 export default function Screen() {
-  return <SmsPcOnlyScreen />;
+  return <NativeSmsAiScreen />;
 }

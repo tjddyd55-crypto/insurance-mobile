@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { apiRequest } from "../../api/client";
 import { AppText, Button, Card, Inline, Stack } from "../../design-system";
+import type { ClaimEntry } from "./ClaimCaseEditor";
 import { formatClaimDate } from "./claimsModel";
 
 type ClaimCaseHistoryRow = {
@@ -23,9 +24,13 @@ const STATUS_LABELS: Readonly<Record<string, string>> = {
 export function CustomerClaimCaseHistory({
   customerId,
   token,
+  onOpen,
+  busy,
 }: {
   customerId: number;
   token: string;
+  onOpen: (entry: ClaimEntry) => void;
+  busy: boolean;
 }) {
   const history = useQuery({
     queryKey: ["insurance-claim-cases", customerId],
@@ -38,8 +43,20 @@ export function CustomerClaimCaseHistory({
     },
   });
 
+  const incoming = useQuery({
+    queryKey: ["insurance-claim-app-requests", customerId],
+    queryFn: () => apiRequest<{ requests: { id: number; title: string | null; files: { id: number }[] }[] }>(
+      `/api/insurance-claim/customers/${customerId}/app-requests`, { token },
+    ),
+  });
+
   return (
     <Stack gap="sm">
+      {incoming.data?.requests.map((request) => (
+        <Button key={request.id} variant="secondary" disabled={busy}
+          label={`고객 앱 청구 불러오기 · ${request.title ?? "청구 요청"}`}
+          onPress={() => onOpen({ kind: "customer_app", customerId, requestId: request.id })} />
+      ))}
       <AppText variant="heading">청구내역</AppText>
       {history.isPending ? <AppText color="textSecondary">청구내역을 불러오는 중…</AppText> : null}
       {history.isError ? (
@@ -62,6 +79,12 @@ export function CustomerClaimCaseHistory({
               </Inline>
               <AppText variant="title">{companies.join(" · ") || "보험회사 미선택"}</AppText>
               <AppText variant="caption">첨부 {row.attachmentsCount}개</AppText>
+              {["draft", "ready", "signature_pending"].includes(row.status) ? (
+                <Button label="이어서 작성" variant="secondary" disabled={busy}
+                  onPress={() => onOpen({ kind: "resume", caseId: row.id })} />
+              ) : null}
+              <Button label="재청구" variant="secondary" disabled={busy}
+                onPress={() => onOpen({ kind: "reclaim", caseId: row.id })} />
             </Stack>
           </Card>
         );
