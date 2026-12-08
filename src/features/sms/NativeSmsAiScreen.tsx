@@ -29,6 +29,11 @@ export function NativeSmsAiScreen() {
   const [name, setName] = useState("");
   const [paste, setPaste] = useState("");
   const [group, setGroup] = useState<Group | null>(null);
+  const [newRule, setNewRule] = useState(false);
+  const [ruleName, setRuleName] = useState("");
+  const [senderId, setSenderId] = useState<number | null>(null);
+  const [scheduleType, setScheduleType] = useState("weekly");
+  const [weekdays, setWeekdays] = useState([1]);
   const [keywords, setKeywords] = useState("");
   const [sendTime, setSendTime] = useState("");
   const [target, setTarget] = useState<Group | null>(null);
@@ -44,6 +49,10 @@ export function NativeSmsAiScreen() {
     queryFn: () => request<{ customers: Customer[] }>(`/api/sms/recipient-groups/${group?.id}/members`) });
   const references = useQuery({ queryKey: ["native-sms-references"], enabled: Boolean(token),
     queryFn: () => request<Reference[]>("/api/sms/ai-reference-materials") });
+  const senders = useQuery({
+    queryKey: ["native-sms-senders"], enabled: Boolean(token && newRule),
+    queryFn: () => request<{ id: number; label: string; senderNumber: string; status: string }[]>("/api/sms/senders"),
+  });
   const rules = useQuery({ queryKey: ["native-sms-rules"], enabled: Boolean(token),
     queryFn: () => request<Rule[]>("/api/sms/ai-recurring-rules") });
   const runs = useQuery({ queryKey: ["native-sms-runs", rule?.id], enabled: Boolean(token && rule),
@@ -96,7 +105,30 @@ export function NativeSmsAiScreen() {
       void cache.invalidateQueries({ queryKey: ["native-sms-rules"] });
     },
   });
-  const failed = [groups, members, references, rules, runs, analyze, create, ingest, generate, saveRule].some((item) => item.isError);
+  const createRule = useMutation({
+    mutationFn: () => {
+      if (!target || !senderId) throw new Error("대상 그룹과 발신번호를 선택해 주세요.");
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
+      }).formatToParts(new Date());
+      const today = ["year", "month", "day"].map((type) => parts.find((part) => part.type === type)?.value).join("-");
+      return request<Rule>("/api/sms/ai-recurring-rules", {
+        ruleName: ruleName.trim(), isActive: false, aiRecurring: {
+          keywords: keywords.split("\n").map((value) => value.trim()).filter(Boolean),
+          keywordMode: "rotate", style: "friendly", length: "normal", scheduleType, sendTime,
+          weekdays, monthDay: 1, intervalN: 1, anchorStartDate: today, startDate: today,
+          endDate: null, sendMode: "confirm", generationMode: "mixed", referencePeriodDays: 30,
+          targetType: target.groupType === "AI" ? "ai_group" : "manual_group",
+          groupId: target.id, senderNumberId: senderId, occurrenceIndex: 0,
+        },
+      });
+    },
+    onSuccess: (value) => {
+      setNewRule(false); setRule(value); setTarget(null); setMessage("중지 상태로 저장했습니다.");
+      void cache.invalidateQueries({ queryKey: ["native-sms-rules"] });
+    },
+  });
+  const failed = [groups, members, references, rules, runs, analyze, create, ingest, generate, saveRule, senders, createRule].some((item) => item.isError);
 
   return (
     <>
@@ -144,11 +176,43 @@ export function NativeSmsAiScreen() {
             </Stack>
           </Card>
           <AppText variant="heading">AI 정기 자동발송</AppText>
+          <Button label="새 규칙" variant="secondary" disabled={createRule.isPending} onPress={() => {
+            setNewRule(true); setRule(null); setRuleName(""); setKeywords(""); setSendTime("10:00");
+            setTarget(null); setSenderId(null); setScheduleType("weekly"); setWeekdays([1]); setMessage("");
+          }} />
+          {newRule ? (
+            <Card variant="outlined">
+              <Stack gap="xs">
+                <TextField label="규칙 이름" value={ruleName} onChangeText={setRuleName} />
+                <TextField label="키워드 (줄마다 하나)" value={keywords} onChangeText={setKeywords} multiline />
+                <TextField label="발송 시간 (HH:mm)" value={sendTime} onChangeText={setSendTime} />
+                {([["daily", "매일"], ["weekly", "매주"]] as const).map(([value, label]) => (
+                  <Button key={value} label={label} variant={scheduleType === value ? "selected" : "secondary"}
+                    onPress={() => setScheduleType(value)} />
+                ))}
+                {scheduleType === "weekly" ? ["일", "월", "화", "수", "목", "금", "토"].map((label, day) => (
+                  <Button key={day} label={`${label}요일`} variant={weekdays.includes(day) ? "selected" : "secondary"}
+                    onPress={() => setWeekdays((days) => days.includes(day) ? days.filter((value) => value !== day) : [...days, day])} />
+                )) : null}
+                <AppText variant="label">대상 그룹</AppText>
+                {groups.data?.map((item) => <Button key={item.id} label={item.name}
+                  variant={target?.id === item.id ? "selected" : "secondary"} onPress={() => setTarget(item)} />)}
+                <AppText variant="label">발신번호</AppText>
+                {senders.data?.filter((item) => ["verified", "test_passed"].includes(item.status)).map((item) => (
+                  <Button key={item.id} label={item.label || item.senderNumber}
+                    variant={senderId === item.id ? "selected" : "secondary"} onPress={() => setSenderId(item.id)} />
+                ))}
+                <Button label="중지 상태로 저장" loading={createRule.isPending}
+                  disabled={!ruleName.trim() || !keywords.trim() || !target || !senderId || (scheduleType === "weekly" && !weekdays.length) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(sendTime)}
+                  onPress={() => createRule.mutate()} />
+              </Stack>
+            </Card>
+          ) : null}
           {rules.data?.map((item) => (
             <Button key={item.id} variant={rule?.id === item.id ? "selected" : "secondary"}
               label={`${item.ruleName} · ${item.isActive ? "사용 중" : "중지"}`}
               disabled={generate.isPending || saveRule.isPending} onPress={() => {
-                setRule(item); setMessage(""); setKeywords(item.aiRecurring.keywords.join("\n"));
+                setNewRule(false); setRule(item); setMessage(""); setKeywords(item.aiRecurring.keywords.join("\n"));
                 setSendTime(item.aiRecurring.sendTime); setTarget(null);
               }} />
           ))}
