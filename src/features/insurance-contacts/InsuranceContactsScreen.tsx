@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { FlatList, Linking, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, Image, Linking, RefreshControl, StyleSheet, View } from 'react-native';
 import { decodeGeneralRequest, hasGeneralRequest } from './generalRequestFields';
 import * as Clipboard from 'expo-clipboard';
 import { useQuery } from '@tanstack/react-query';
@@ -26,6 +26,8 @@ import {
   useAppTheme,
   type AppTheme,
 } from '../../design-system';
+import { getInsurerSites } from '../insurer-sites/insurerSitesApi';
+import { insuranceContactLogo } from './insuranceContactLogo';
 import { getInsuranceCompanyDirectory } from './insuranceContactsApi';
 import { buildTelHref, categoryOf, companyMatches, formatPhone } from './insuranceContactsModel';
 import type { CompanyDirectoryEntry, InsuranceCategory } from './types';
@@ -58,6 +60,13 @@ function GaInsuranceContactsScreen() {
     enabled: Boolean(token),
     staleTime: 120_000,
   });
+  const logoCategory = category === 'LIFE' ? 'life' : 'non_life';
+  const sites = useQuery({
+    queryKey: ['insurer-sites', logoCategory],
+    queryFn: () => getInsurerSites(token, logoCategory),
+    enabled: Boolean(token),
+    staleTime: 120_000,
+  }).data;
   const { isLoading, isError, error, refetch, isRefetching } = query;
   const entries = useMemo(
     () =>
@@ -78,10 +87,10 @@ function GaInsuranceContactsScreen() {
 
   const renderItem = useCallback(
     ({ item }: { item: CompanyDirectoryEntry }) => (
-      categoryOf(item) === 'GENERAL' ? <GeneralInsuranceCard entry={item} onCopy={(value) => void copyGeneral(value)} styles={styles} /> :
-      <CompanyCard entry={item} onCopy={(phone) => void copyPhone(phone)} styles={styles} />
+      categoryOf(item) === 'GENERAL' ? <GeneralInsuranceCard entry={item} logo={insuranceContactLogo(item.name, sites ?? [])} onCopy={(value) => void copyGeneral(value)} styles={styles} /> :
+      <CompanyCard entry={item} logo={insuranceContactLogo(item.name, sites ?? [])} onCopy={(phone) => void copyPhone(phone)} styles={styles} />
     ),
-    [styles],
+    [sites, styles],
   );
 
   const listHeader = useMemo(
@@ -169,7 +178,31 @@ function GaInsuranceContactsScreen() {
   );
 }
 
-function GeneralInsuranceCard({ entry, onCopy, styles }: {
+function CompanyHeading({ name, logo }: { name: string; logo: string | null }) {
+  const [logoFailed, setLogoFailed] = useState(false);
+  return (
+    <Inline align="center">
+      {logo && !logoFailed ? (
+        <Image
+          source={{ uri: logo }}
+          resizeMode="contain"
+          style={companyHeadingStyles.logo}
+          onError={() => setLogoFailed(true)}
+          accessibilityLabel={`${name} 로고`}
+        />
+      ) : null}
+      <AppText variant="heading" style={companyHeadingStyles.name}>{name}</AppText>
+    </Inline>
+  );
+}
+
+const companyHeadingStyles = StyleSheet.create({
+  logo: { width: 42, height: 28, flexShrink: 0 },
+  name: { flex: 1, minWidth: 0 },
+});
+
+function GeneralInsuranceCard({ entry, logo, onCopy, styles }: {
+  logo: string | null;
   entry: CompanyDirectoryEntry;
   onCopy: (value: string) => void;
   styles: ReturnType<typeof createStyles>;
@@ -182,7 +215,7 @@ function GeneralInsuranceCard({ entry, onCopy, styles }: {
   const oldPhones = [['기존 고객센터', entry.customerCenter], ['기존 전산문의', entry.systemPhone], ['기존 인콜', entry.incallNumber]];
   return <Card variant="elevated">
     <Stack gap="md">
-      <AppText variant="heading">{entry.name}</AppText>
+      <CompanyHeading key={logo ?? entry.name} name={entry.name} logo={logo} />
       {g.phone.trim() ? <PhoneRow label="전화번호" phone={g.phone} onCopy={onCopy} styles={styles} /> : null}
       {g.fax.trim() ? <Inline align="center" style={styles.phoneRow}>
         <AppText color="textSecondary" style={styles.label}>FAX</AppText><AppText style={styles.value}>{formatPhone(g.fax)}</AppText>
@@ -203,10 +236,12 @@ function GeneralInsuranceCard({ entry, onCopy, styles }: {
 
 function CompanyCard({
   entry,
+  logo,
   onCopy,
   styles,
 }: {
   entry: CompanyDirectoryEntry;
+  logo: string | null;
   onCopy: (phone: string) => void;
   styles: ReturnType<typeof createStyles>;
 }) {
@@ -219,7 +254,7 @@ function CompanyCard({
   return (
     <Card variant="elevated">
       <Stack gap="md">
-        <AppText variant="heading">{entry.name}</AppText>
+        <CompanyHeading key={logo ?? entry.name} name={entry.name} logo={logo} />
         {fixed.map((row) => (
           <PhoneRow
             key={row.label}
