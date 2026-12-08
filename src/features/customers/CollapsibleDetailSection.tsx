@@ -117,12 +117,20 @@ export function DetailValueText({
   );
 }
 
-export function DetailRow({ label, value }: { label: string; value: string }) {
+export function DetailRow({
+  label,
+  value,
+  compactLabel = false,
+}: {
+  label: string;
+  value: string;
+  compactLabel?: boolean;
+}) {
   const theme = useAppTheme();
   const styles = useMemo(() => createDetailStyles(theme), [theme]);
   return (
     <View style={styles.row}>
-      <AppText variant="body" color="textSecondary" style={styles.label}>
+      <AppText variant="body" color="textSecondary" style={[styles.label, compactLabel && styles.compactLabel]}>
         {label}
       </AppText>
       <DetailValueText
@@ -219,6 +227,9 @@ function createDetailStyles(theme: AppTheme) {
       width: DETAIL_LABEL_WIDTH,
       flexShrink: 0,
       fontSize: 15,
+    },
+    compactLabel: {
+      width: 38,
     },
     value: {
       flex: 1,
