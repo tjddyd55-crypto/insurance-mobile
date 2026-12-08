@@ -74,9 +74,9 @@ function scanSensitiveUntracked() {
 
 function checkVersion(appConfigSource) {
   const { appVersion, androidVersionCode, iosBuildNumber } = parseAppConfigNumbers(appConfigSource);
-  const expectedName = '1.0.7';
-  const expectedAndroidCode = 17;
-  const expectedIosBuild = 18;
+  const expectedName = '1.0.8';
+  const expectedAndroidCode = 18;
+  const expectedIosBuild = 19;
   addCheck('version.name', appVersion === expectedName ? 'PASS' : 'BLOCKED', `versionName=${appVersion}`);
   if (releaseMode) {
     addCheck(

@@ -1,0 +1,30 @@
+name: Native production binaries
+
+on:
+  push:
+    branches:
+      - release/onefc-native-claim-108
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [android, ios]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.19.0
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck && npm test -- --runInBand
+      - name: Build signed production candidate
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_NO_VCS: '1'
+        run: npx --yes eas-cli@16 build --profile production --platform ${{ matrix.platform }} --non-interactive --wait

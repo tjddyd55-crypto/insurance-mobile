@@ -67,9 +67,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   // Native calendar widget changes require a new binary and appVersion runtime.
   // eas.json appVersionSource is local, so these literals are the store numbers.
   const isProduction = environment === 'production';
-  const appVersion = isProduction ? '1.0.7' : '1.0.0';
-  const androidVersionCode = isProduction ? 17 : 1;
-  const iosBuildNumber = isProduction ? '18' : '1';
+  const appVersion = isProduction ? '1.0.8' : '1.0.0';
+  const androidVersionCode = isProduction ? 18 : 1;
+  const iosBuildNumber = isProduction ? '19' : '1';
   const projectId =
     process.env.EAS_PROJECT_ID || '5e46e0bc-2885-4455-88ce-9ca1623df305';
 
@@ -144,6 +144,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // `eas build` on Node 24 with ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING.
       // The Android module is still autolinked from the package dependency.
       'expo-sharing',
+      ['expo-image-picker', { cameraPermission: '청구 서류를 촬영하려면 카메라 접근이 필요합니다.', photosPermission: '청구 서류 사진을 선택하려면 사진 접근이 필요합니다.', microphonePermission: false }],
       [
         'expo-notifications',
         {
