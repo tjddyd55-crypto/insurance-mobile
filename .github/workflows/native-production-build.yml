@@ -5,6 +5,10 @@ on:
     branches:
       - release/onefc-native-claim-108
 
+concurrency:
+  group: onefc-native-claim-108-binaries
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

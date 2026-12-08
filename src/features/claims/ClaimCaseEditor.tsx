@@ -117,20 +117,7 @@ export function ClaimCaseEditor({ record, token, onClose }: {
   const saveSignature = useMutation({
     mutationFn: async (base64: string) => {
       if (!review || review.kind !== "sign") throw new Error("서명 대상을 확인해 주세요.");
-      const file = new File(Paths.cache, `claim-signature-${Date.now()}.png`);
-      file.create();
-      try {
-        file.write(base64, { encoding: "base64" });
-        const body = new FormData();
-        body.append("file", { uri: file.uri, name: "signature.png", type: "image/png" } as unknown as Blob);
-        body.append("role", review.signer.role);
-        body.append("method", "in_person");
-        body.append("signerName", review.signer.personName);
-        const result = await apiRequest<{ ok: boolean }>(`${path}/requests/${review.requestId}/signatures`, { token, method: "POST", body });
-        if (!result.ok) throw new Error("서명 저장에 실패했습니다.");
-      } finally {
-        if (file.exists) file.delete();
-      }
+      await uploadSignature(path, token, review, base64);
     },
     onSuccess: async () => { setReview(null); await signatures.refetch(); },
   });
@@ -240,7 +227,7 @@ export function ClaimCaseEditor({ record, token, onClose }: {
 
   if (localPdf) {
     return (
-      <KeyboardAwareModal visible onRequestClose={() => { closePdf(); setReview(null); }}>
+      <KeyboardAwareModal visible onRequestClose={() => { if (!busy) { closePdf(); setReview(null); } }}>
         <AppText variant="heading">{review?.kind === "claim" ? "청구서 확인" : review?.kind === "consent" ? "동의서 확인" : "첨부 PDF"}</AppText>
         <Pdf key={localPdf} source={{ uri: localPdf }} style={{ flex: 1 }} trustAllCerts={false}
           onLoadComplete={() => setPdfLoaded(true)} onError={() => setPdfError(true)} />
@@ -453,3 +440,21 @@ export function ClaimCaseEditor({ record, token, onClose }: {
 }
 
 const styles = StyleSheet.create({ thumbnail: { width: 72, height: 72 } });
+
+
+async function uploadSignature(path: string, token: string, review: Review, base64: string) {
+  const file = new File(Paths.cache, `claim-signature-${Date.now()}.png`);
+  file.create();
+  try {
+    file.write(base64, { encoding: "base64" });
+    const body = new FormData();
+    body.append("file", { uri: file.uri, name: "signature.png", type: "image/png" } as unknown as Blob);
+    body.append("role", review.signer.role);
+    body.append("method", "in_person");
+    body.append("signerName", review.signer.personName);
+    const result = await apiRequest<{ ok: boolean }>(`${path}/requests/${review.requestId}/signatures`, { token, method: "POST", body });
+    if (!result.ok) throw new Error("서명 저장에 실패했습니다.");
+  } finally {
+    if (file.exists) file.delete();
+  }
+}
