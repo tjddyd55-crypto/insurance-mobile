@@ -1,0 +1,25 @@
+name: Inspect native claim builds
+on:
+  push:
+    branches:
+      - release/onefc-native-claim-108-status
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      APP_VARIANT: production
+      EXPO_PUBLIC_APP_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.19.0
+          cache: npm
+      - run: npm ci
+      - name: Read only existing build status
+        run: |
+          npx --yes eas-cli@16 build:list --app-version 1.0.8 --distribution store --build-profile production --limit 5 --non-interactive --json > /tmp/claim-builds.json
+          jq -r '.[] | "::notice title=Native claim build::\(.platform) \(.status) \(.id) \(.createdAt)"' /tmp/claim-builds.json
