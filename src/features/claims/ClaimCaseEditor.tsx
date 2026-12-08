@@ -1,6 +1,6 @@
 import * as DocumentPicker from "expo-document-picker";
 import { useState } from "react";
-import { Image, StyleSheet, View } from "react-native";
+import { Image, Share, StyleSheet, View } from "react-native";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { apiRequest, resolveApiUrl } from "../../api/client";
@@ -17,6 +17,10 @@ type CommonData = {
   beneficiaryMode: "insured" | "contractor" | "custom";
   claimData: Record<string, string>;
   paymentData: Record<string, string>;
+};
+type SignatureStatus = {
+  requestId: number;
+  requiredSigners: { role: string; label: string; personName: string; state: "missing" | "signed" | "stale" }[];
 };
 type Attachment = { id: string; fileName: string; contentType: string; rotation?: number };
 type Request = { id: number; insuranceCompanyId: number; companyName: string | null; generated: boolean };
@@ -79,10 +83,36 @@ export function ClaimCaseEditor({ record, token, onClose }: {
         await apiRequest(`${path}/companies`, { token, method: "PUT", body: JSON.stringify({ companyIds: selected }) });
         setPersistedCompanies(selected);
       }
-      await apiRequest(path, { token, method: "PATCH", body: JSON.stringify({ commonData: data, attachments }) });
+      const result = await apiRequest<{ case: ClaimCase }>(path, { token, method: "PATCH", body: JSON.stringify({ commonData: data, attachments }) });
+      setRequests(result.case.requests);
+      await signatures.refetch();
     },
     onSuccess: () => { setSaved(true); setAttachmentChanges(false); },
   });
+  const signatures = useQuery({
+    queryKey: ["claim-signature-status", record.id],
+    queryFn: () => apiRequest<{ requests: SignatureStatus[] }>(`${path}/signature-status`, { token }),
+  });
+  const signLink = useMutation({
+    mutationFn: async (role: string) => {
+      const requestIds = signatures.data?.requests.filter((item) =>
+        item.requiredSigners.some((signer) => signer.role === role && signer.state !== "signed"),
+      ).map((item) => item.requestId);
+      if (!requestIds?.length) throw new Error("서명이 필요한 보험회사가 없습니다.");
+      const result = await apiRequest<{ url: string }>(`${path}/sign-links`, {
+        token, method: "POST", body: JSON.stringify({ role, requestIds }),
+      });
+      const url = new URL(result.url, resolveApiUrl("/"));
+      if (url.protocol !== "https:" || !/^\/claim-sign\/[\w-]+$/.test(url.pathname)) {
+        throw new Error("유효한 서명 링크를 받지 못했습니다.");
+      }
+      await Share.share({ message: url.href });
+    },
+  });
+  const unsignedRoles = new Map<string, string>();
+  signatures.data?.requests.forEach((item) => item.requiredSigners.forEach((signer) => {
+    if (signer.state !== "signed") unsignedRoles.set(signer.role, signer.label);
+  }));
   const pickFiles = useMutation({
     mutationFn: async () => {
       const picked = await DocumentPicker.getDocumentAsync({
@@ -132,7 +162,7 @@ export function ClaimCaseEditor({ record, token, onClose }: {
     onSuccess: () => setFileNotice("PDF 파일을 준비했습니다."),
     onError: () => setFileNotice("PDF 파일을 가져오지 못했습니다."),
   });
-  const busy = save.isPending || pickFiles.isPending || importFile.isPending || generate.isPending || transfer.isPending;
+  const busy = signLink.isPending || save.isPending || pickFiles.isPending || importFile.isPending || generate.isPending || transfer.isPending;
   const changeAttachments = (items: Attachment[]) => {
     setAttachments(items);
     setAttachmentChanges(true);
@@ -224,6 +254,26 @@ export function ClaimCaseEditor({ record, token, onClose }: {
               } })} />
           ))}
           {["normal", "manual"].includes(data.paymentData.accountType) ? fields("paymentData", BANK_FIELDS) : null}
+          <AppText variant="heading">서명 및 동의</AppText>
+          <AppText variant="caption">비대면 서명 링크에서 청구서와 동의서를 확인하고 서명합니다.</AppText>
+          {signatures.data?.requests.map((item) => (
+            <Card key={item.requestId} variant="outlined">
+              <Stack gap="xs">
+                <AppText variant="label">{requests.find((request) => request.id === item.requestId)?.companyName ?? "보험회사 서명"}</AppText>
+                {item.requiredSigners.map((signer) => (
+                  <AppText key={signer.role}>{signer.label} {signer.personName} · {signer.state === "signed" ? "서명 완료" : signer.state === "stale" ? "재서명 필요" : "서명 대기"}</AppText>
+                ))}
+              </Stack>
+            </Card>
+          ))}
+          <Button label="서명 상태 새로고침" variant="secondary" disabled={busy} onPress={() => void signatures.refetch()} />
+          {!saved ? <AppText variant="caption">서명 링크를 공유하려면 청구 정보를 먼저 저장해 주세요.</AppText> : null}
+          {[...unsignedRoles].map(([role, label]) => (
+            <Button key={role} label={`${label} 서명 링크 공유`} variant="secondary"
+              disabled={!saved || busy || signatures.isFetching}
+              onPress={() => signLink.mutate(role)} />
+          ))}
+          {signatures.isError || signLink.isError ? <AppText color="textSecondary">서명 상태 또는 링크를 확인하지 못했습니다.</AppText> : null}
           <AppText variant="heading">첨부자료</AppText>
           <Button label="사진·PDF 선택" disabled={busy || attachmentChanges} loading={pickFiles.isPending} onPress={() => pickFiles.mutate()} />
           {pickFiles.isError ? <AppText color="textSecondary">첨부자료를 올리지 못했습니다.</AppText> : null}
