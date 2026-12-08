@@ -1,6 +1,6 @@
 import * as DocumentPicker from "expo-document-picker";
 import { useState } from "react";
-import { View } from "react-native";
+import { Image, StyleSheet, View } from "react-native";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { apiRequest, resolveApiUrl } from "../../api/client";
@@ -18,7 +18,7 @@ type CommonData = {
   claimData: Record<string, string>;
   paymentData: Record<string, string>;
 };
-type Attachment = { id: string; fileName: string; rotation?: number };
+type Attachment = { id: string; fileName: string; contentType: string; rotation?: number };
 type Request = { id: number; insuranceCompanyId: number; companyName: string | null; generated: boolean };
 type ClaimCase = {
   id: number;
@@ -237,6 +237,18 @@ export function ClaimCaseEditor({ record, token, onClose }: {
             <Card key={file.id} variant="outlined">
               <Stack gap="xs">
                 <AppText>{file.fileName}</AppText>
+                {file.contentType.startsWith("image/") ? (
+                  <Image
+                    accessibilityLabel={`${file.fileName} 미리보기`}
+                    source={{
+                      uri: resolveApiUrl(`${path}/attachments/${encodeURIComponent(file.id)}/file`),
+                      headers: { Authorization: `Bearer ${token}` },
+                      cache: "reload",
+                    }}
+                    resizeMode="contain"
+                    style={[styles.thumbnail, { transform: [{ rotate: `${file.rotation ?? 0}deg` }] }]}
+                  />
+                ) : null}
                 <Inline>
                   <Button label="위로" size="sm" variant="secondary" disabled={busy || index === 0}
                     onPress={() => {
@@ -281,3 +293,5 @@ export function ClaimCaseEditor({ record, token, onClose }: {
     </KeyboardAwareModal>
   );
 }
+
+const styles = StyleSheet.create({ thumbnail: { width: 72, height: 72 } });
