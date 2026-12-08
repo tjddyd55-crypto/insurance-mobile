@@ -129,8 +129,8 @@ export function CustomerFireInsuranceDetailSection({
             <SectionRowWithAction key={location.id} onEdit={() => openEdit(location)}>
               <Stack gap="xs">
                 <DetailSubsectionLabel label={`소재지 ${index + 1}`} />
-                <DetailRow label="주소" value={formatCustomerDetailValue(location.address)} />
-                <DetailRow label="메모" value={formatCustomerDetailValue(location.memo)} />
+                <DetailRow compactLabel label="주소" value={formatCustomerDetailValue(location.address)} />
+                <DetailRow compactLabel label="메모" value={formatCustomerDetailValue(location.memo)} />
               </Stack>
             </SectionRowWithAction>
           ))
