@@ -4,6 +4,16 @@ on:
   push:
     branches:
       - release/onefc-native-claim-108
+  workflow_dispatch:
+    inputs:
+      android_build_id:
+        description: Verified Android EAS build UUID
+        required: true
+        type: string
+      ios_build_id:
+        description: Verified iOS EAS build UUID
+        required: true
+        type: string
 
 concurrency:
   group: onefc-native-claim-108-binaries
@@ -14,6 +24,7 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -32,3 +43,33 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EAS_NO_VCS: '1'
         run: npx --yes eas-cli@16 build --profile production --platform ${{ matrix.platform }} --non-interactive --wait
+
+
+  submit:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [android, ios]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.19.0
+          cache: npm
+      - run: npm ci
+      - name: Submit verified binary to the existing store listing
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_NO_VCS: '1'
+          PLATFORM: ${{ matrix.platform }}
+          ANDROID_BUILD_ID: ${{ inputs.android_build_id }}
+          IOS_BUILD_ID: ${{ inputs.ios_build_id }}
+        run: |
+          if [[ "$PLATFORM" == android ]]; then build_id="$ANDROID_BUILD_ID"; else build_id="$IOS_BUILD_ID"; fi
+          if [[ ! "$build_id" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+            echo 'Invalid EAS build ID' >&2
+            exit 1
+          fi
+          npx --yes eas-cli@16 submit --profile production --platform "$PLATFORM" --id "$build_id" --non-interactive --wait
