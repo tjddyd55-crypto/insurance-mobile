@@ -12,6 +12,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useAuth } from "../../auth/AuthProvider";
 import { resolveApiUrl } from "../../api/client";
+import { CustomerClaimCaseHistory } from "./CustomerClaimCaseHistory";
 import { AppHeader } from "../../components/AppHeader";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
@@ -356,6 +357,9 @@ export function ClaimsScreen({
                 <Card variant="filled">
                   <AppText color="success">{notice}</AppText>
                 </Card>
+              ) : null}
+              {customerId && token ? (
+                <CustomerClaimCaseHistory customerId={customerId} token={token} />
               ) : null}
               {customerId ? (
                 <CustomerClaimConnectionCard
