@@ -200,6 +200,15 @@ export function ClaimCaseEditor({ record, token, onClose }: {
               disabled={busy} onPress={() => update({ beneficiaryMode: mode })} />
           ))}
           {data.beneficiaryMode === "custom" ? person("beneficiary", "수익자 직접 입력") : null}
+          <AppText variant="heading">보상안내</AppText>
+          {([["insured", "피보험자"], ["contractor", "계약자"], ["planner", "설계사"], ["other", "별도 지정"]] as const).map(([target, label]) => (
+            <Button key={target} label={label}
+              variant={(data.claimData.notifyTarget ?? data.claimData.notify_target ?? "insured") === target ? "selected" : "secondary"}
+              disabled={busy} onPress={() => update({ claimData: { ...data.claimData, notifyTarget: target, notify_target: target } })} />
+          ))}
+          {(data.claimData.notifyTarget ?? data.claimData.notify_target) === "other"
+            ? fields("claimData", [["notifyName", "안내 대상 이름"], ["notifyPhone", "안내 대상 연락처"]])
+            : null}
           <AppText variant="heading">사고정보</AppText>
           {([["disease", "질병"], ["injury", "상해"], ["traffic", "교통사고"]] as const).map(([value, label]) => (
             <Button key={value} label={label} variant={data.claimData.claimType === value ? "selected" : "secondary"}
@@ -207,7 +216,14 @@ export function ClaimCaseEditor({ record, token, onClose }: {
           ))}
           {fields("claimData", ACCIDENT_FIELDS)}
           <AppText variant="heading">보험금 수령계좌</AppText>
-          {fields("paymentData", BANK_FIELDS)}
+          {([["auto_debit", "보험료 자동이체 계좌"], ["normal", "계좌 직접 입력"]] as const).map(([mode, label]) => (
+            <Button key={mode} label={label}
+              variant={(data.paymentData.accountType === "manual" ? "normal" : data.paymentData.accountType ?? "auto_debit") === mode ? "selected" : "secondary"}
+              disabled={busy} onPress={() => update({ paymentData: {
+                ...data.paymentData, accountType: mode, ...(mode === "normal" ? { holderMode: "custom" } : {}),
+              } })} />
+          ))}
+          {["normal", "manual"].includes(data.paymentData.accountType) ? fields("paymentData", BANK_FIELDS) : null}
           <AppText variant="heading">첨부자료</AppText>
           <Button label="사진·PDF 선택" disabled={busy || attachmentChanges} loading={pickFiles.isPending} onPress={() => pickFiles.mutate()} />
           {pickFiles.isError ? <AppText color="textSecondary">첨부자료를 올리지 못했습니다.</AppText> : null}
