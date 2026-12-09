@@ -1,10 +1,12 @@
 /**
  * Manual production OTA helpers.
- * Runtime must stay 1.0.7 so the update matches the store binary.
+ * The selected runtime must match the targeted production binary.
  */
+import { Buffer } from 'node:buffer';
 import { pathToFileURL } from 'node:url';
 
-const RUNTIME = '1.0.7';
+const DEFAULT_RUNTIME = '1.0.7';
+const SUPPORTED_RUNTIMES = new Set(['1.0.7', '1.0.8']);
 const GROUP_ID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 export function resolveProductionRuntime(config) {
@@ -19,16 +21,16 @@ export function resolveProductionRuntime(config) {
   return { version, policy, resolved };
 }
 
-export function assertProductionRuntime(config) {
+export function assertProductionRuntime(config, runtime = DEFAULT_RUNTIME) {
   const result = resolveProductionRuntime(config);
   const lines = [
     `version=${result.version || '(empty)'}`,
     `runtimeVersion=${result.resolved || '(unresolved)'}`,
     result.policy ? `runtimeVersion.policy=${result.policy}` : 'runtimeVersion.policy=(none)',
   ];
-  if (result.version !== RUNTIME || result.resolved !== RUNTIME) {
+  if (!SUPPORTED_RUNTIMES.has(runtime) || result.version !== runtime || result.resolved !== runtime) {
     const error = new Error(
-      `OTA runtime must be ${RUNTIME}. ${lines.join(' ')}`,
+      `OTA runtime must be ${runtime}. ${lines.join(' ')}`,
     );
     error.lines = lines;
     throw error;
@@ -73,7 +75,7 @@ async function main(argv) {
   if (command === 'assert-runtime') {
     const raw = argv[3] ? await import('node:fs').then((fs) => fs.readFileSync(argv[3], 'utf8')) : await readStdin();
     try {
-      const result = assertProductionRuntime(JSON.parse(raw));
+      const result = assertProductionRuntime(JSON.parse(raw), process.env.OTA_RUNTIME || DEFAULT_RUNTIME);
       console.log(result.lines.join('\n'));
       if (process.env.GITHUB_STEP_SUMMARY) {
         const fs = await import('node:fs');
@@ -105,7 +107,7 @@ async function main(argv) {
         platform: process.env.OTA_PLATFORM || '',
         message: process.env.OTA_MESSAGE || '',
         groupId,
-        runtime: RUNTIME,
+        runtime: process.env.OTA_RUNTIME || DEFAULT_RUNTIME,
       });
       fs.appendFileSync(summaryPath, `${summary}\n`);
     }

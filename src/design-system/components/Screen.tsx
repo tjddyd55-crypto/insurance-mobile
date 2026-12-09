@@ -8,11 +8,12 @@ import { useSafeFooterPadding } from './SafeFooter';
 
 export type ScreenProps = ViewProps & {
   scroll?: boolean;
+  scrollEnabled?: boolean;
   padded?: boolean;
   children: ReactNode;
 };
 
-export function Screen({ scroll = false, padded = true, style, children, ...rest }: ScreenProps) {
+export function Screen({ scroll = false, scrollEnabled, padded = true, style, children, ...rest }: ScreenProps) {
   const theme = useAppTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   // Bottom nav-bar inset via the shared SSOT (Android edge-to-edge may report 0).
@@ -26,7 +27,7 @@ export function Screen({ scroll = false, padded = true, style, children, ...rest
   return (
     <SafeAreaView style={[styles.safe, { paddingBottom: bottomPadding }]} edges={['left', 'right']}>
       {scroll ? (
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        <ScrollView scrollEnabled={scrollEnabled} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
           {content}
         </ScrollView>
       ) : (

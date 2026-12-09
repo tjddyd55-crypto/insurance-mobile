@@ -1,0 +1,119 @@
+name: Native production binaries
+
+on:
+  push:
+    branches:
+      - release/onefc-native-claim-108
+  workflow_dispatch:
+    inputs:
+      lookup_only:
+        description: Resolve finished build UUIDs without submitting
+        type: boolean
+        default: true
+      android_build_id:
+        description: Verified Android EAS build UUID
+        required: false
+        type: string
+      ios_build_id:
+        description: Verified iOS EAS build UUID
+        required: false
+        type: string
+
+concurrency:
+  group: onefc-native-claim-108-binaries
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [android, ios]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.19.0
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck && npm test -- --runInBand
+      - name: Build signed production candidate
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_NO_VCS: '1'
+        run: npx --yes eas-cli@16 build --profile production --platform ${{ matrix.platform }} --non-interactive --wait
+
+
+  submit:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && !inputs.lookup_only
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [android, ios]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.19.0
+          cache: npm
+      - run: npm ci
+      - name: Submit verified binary to the existing store listing
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_NO_VCS: '1'
+          APP_VARIANT: production
+          EXPO_PUBLIC_APP_ENV: production
+          PLATFORM: ${{ matrix.platform }}
+          ANDROID_BUILD_ID: ${{ inputs.android_build_id }}
+          IOS_BUILD_ID: ${{ inputs.ios_build_id }}
+        run: |
+          if [[ "$PLATFORM" == android ]]; then build_id="$ANDROID_BUILD_ID"; else build_id="$IOS_BUILD_ID"; fi
+          if [[ ! "$build_id" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+            echo 'Invalid EAS build ID' >&2
+            exit 1
+          fi
+          npx --yes eas-cli@16 submit --profile production --platform "$PLATFORM" --id "$build_id" --non-interactive --wait
+
+  lookup:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.lookup_only
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.19.0
+          cache: npm
+      - run: npm ci
+      - name: Identify the binaries from the verified GitHub run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          APP_VARIANT: production
+          EXPO_PUBLIC_APP_ENV: production
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/48090097320/jobs" > /tmp/claim-build-jobs.json
+          for platform in android ios; do
+            npx --yes eas-cli@16 build:list --platform "$platform" --app-version 1.0.8 --distribution store --build-profile production --status finished --non-interactive --json > "/tmp/claim-eas-$platform.json"
+            node - "$platform" <<'NODE'
+          const fs = require('node:fs');
+          const platform = process.argv[2];
+          const { jobs } = JSON.parse(fs.readFileSync('/tmp/claim-build-jobs.json', 'utf8'));
+          const job = jobs.find(item => item.name === `build (${platform})` && item.conclusion === 'success');
+          const step = job?.steps.find(item => item.name === 'Build signed production candidate');
+          const builds = JSON.parse(fs.readFileSync(`/tmp/claim-eas-${platform}.json`, 'utf8'));
+          const matching = builds.filter(build =>
+            Date.parse(build.createdAt) >= Date.parse(step?.started_at) &&
+            Date.parse(build.createdAt) <= Date.parse(step?.completed_at));
+          if (matching.length !== 1 || !/^[0-9a-f-]{36}$/i.test(matching[0].id)) {
+            throw new Error(`Could not uniquely identify the verified ${platform} build`);
+          }
+          console.log(`::notice title=${platform} verified build::${matching[0].id}`);
+          NODE
+          done

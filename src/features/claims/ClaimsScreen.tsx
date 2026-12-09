@@ -12,6 +12,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useAuth } from "../../auth/AuthProvider";
 import { resolveApiUrl } from "../../api/client";
+import { ClaimCaseEditor } from "./ClaimCaseEditor";
+import { openClaimEntry, type ClaimEntry } from "./claimCaseApi";
+import { CustomerClaimCaseHistory } from "./CustomerClaimCaseHistory";
 import { AppHeader } from "../../components/AppHeader";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
@@ -29,8 +32,8 @@ import {
   type AppTheme,
 } from "../../design-system";
 import { resolveCustomerAppAlimtalkFeedback } from "../customers/customerAppShareModel";
-import { listCustomers } from "../customers/customersApi";
-import { CUSTOMER_LIST_STALE_MS, customerQueryKeys } from "../customers/queryKeys";
+import { getCustomer } from "../customers/customersApi";
+import { searchCustomers } from "../customers/customerSearchApi";
 import { formatCustomerPhone } from "../customers/customerModel";
 import { useCustomerDetailBack } from "../customers/customerWorkspaceNavigation";
 import {
@@ -75,6 +78,14 @@ export function ClaimsScreen({
   const [customerId, setCustomerId] = useState<number | null>(
     initialCustomerId,
   );
+  const [editor, setEditor] = useState<Awaited<ReturnType<typeof openClaimEntry>>["case"] | null>(null);
+  const openEditor = useMutation({
+    mutationFn: (entry: ClaimEntry) => {
+      if (!token) throw new Error("로그인이 필요합니다.");
+      return openClaimEntry(token, entry);
+    },
+    onSuccess: (result) => setEditor(result.case),
+  });
   const [status, setStatus] = useState<ClaimStatus | "">("");
   const [picker, setPicker] = useState(false);
   const [search, setSearch] = useState("");
@@ -87,15 +98,17 @@ export function ClaimsScreen({
   const [bundleKind, setBundleKind] = useState<"pdf" | "zip" | null>(null);
   const [detailActionError, setDetailActionError] = useState("");
   const [detailActionNotice, setDetailActionNotice] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
   const customers = useQuery({
-    queryKey: customerQueryKeys.all,
-    queryFn: () => listCustomers(token),
-    enabled: Boolean(token),
-    staleTime: CUSTOMER_LIST_STALE_MS,
+    queryKey: ["claim-customer-search", submittedSearch],
+    queryFn: () => searchCustomers(token, submittedSearch, { limit: 30 }),
+    enabled: Boolean(token && picker && submittedSearch),
   });
-  const customer = customers.data?.customers.find(
-    (row) => row.id === customerId,
-  );
+  const { data: customer } = useQuery({
+    queryKey: ["claim-selected-customer", customerId],
+    queryFn: () => getCustomer(token, customerId!),
+    enabled: Boolean(token && customerId),
+  });
   useEffect(() => {
     setCustomerId(initialCustomerId);
     setSelectedId(initialClaimId);
@@ -262,6 +275,16 @@ export function ClaimsScreen({
   }
   return (
     <View style={styles.root}>
+      {editor && token ? (
+        <ClaimCaseEditor key={editor.id} record={editor} token={token} customerSummary={customer?.id === editor.customerId ? customer : undefined} onClose={() => {
+          setEditor(null);
+          void client.invalidateQueries({ queryKey: ["insurance-claim-cases", customerId] });
+        }} onHistory={() => {
+          setEditor(null);
+          setCustomerId(editor.customerId);
+          void client.invalidateQueries({ queryKey: ["insurance-claim-cases", editor.customerId] });
+        }} />
+      ) : null}
       <AppHeader
         title="청구관리"
         showMenu={!initialCustomerId}
@@ -357,6 +380,15 @@ export function ClaimsScreen({
                   <AppText color="success">{notice}</AppText>
                 </Card>
               ) : null}
+              {customerId && token ? (
+                <Stack gap="sm">
+                  <Button label="신규 청구" loading={openEditor.isPending}
+                    onPress={() => openEditor.mutate({ kind: "new", customerId })} />
+                  {openEditor.isError ? <AppText color="textSecondary">청구를 열 수 없습니다.</AppText> : null}
+                  <CustomerClaimCaseHistory customerId={customerId} token={token}
+                    onOpen={(entry) => openEditor.mutate(entry)} busy={openEditor.isPending} />
+                </Stack>
+              ) : null}
               {customerId ? (
                 <CustomerClaimConnectionCard
                   customerName={customer?.name ?? "선택 고객"}
@@ -424,10 +456,11 @@ export function ClaimsScreen({
       </Screen>
       <ClaimCustomerPickerModal
         open={picker}
-        customers={customers.data?.customers ?? []}
+        customers={submittedSearch ? customers.data ?? [] : []}
         search={search}
         fixed={Boolean(initialCustomerId)}
-        onSearchChange={setSearch}
+        onSearchChange={(value) => { setSearch(value); setSubmittedSearch(""); }}
+        onSearch={() => setSubmittedSearch(search.trim())}
         onClose={() => setPicker(false)}
         onSelect={(id) => {
           setCustomerId(id);
