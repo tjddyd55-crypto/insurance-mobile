@@ -23,7 +23,7 @@ export function ClaimCustomerPickerModal({
   search,
   fixed,
   onSearchChange,
-  onSearch,
+  onRegister,
   onClose,
   onSelect,
 }: {
@@ -32,7 +32,7 @@ export function ClaimCustomerPickerModal({
   search: string;
   fixed: boolean;
   onSearchChange: (value: string) => void;
-  onSearch: () => void;
+  onRegister?: () => void;
   onClose: () => void;
   onSelect: (id: number | null) => void;
 }) {
@@ -56,10 +56,9 @@ export function ClaimCustomerPickerModal({
           placeholder="이름 또는 연락처 검색"
           value={search}
           onChangeText={onSearchChange}
-          onSubmitEditing={onSearch}
           autoFocus
         />
-        <Button label="검색" disabled={!search.trim()} onPress={onSearch} />
+        {onRegister ? <Button label="신규 고객 등록" variant="secondary" onPress={onRegister} /> : null}
         {!fixed ? (
           <Button
             label="전체 고객 청구"
