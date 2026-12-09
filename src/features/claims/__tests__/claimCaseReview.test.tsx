@@ -30,7 +30,7 @@ jest.mock("../ClaimSignaturePad", () => ({
 }));
 jest.mock("../../files/remoteFileSharing", () => ({ downloadRemoteFile: jest.fn() }));
 
-test("opens the signature pad directly while preserving separate document review", async () => {
+test("renders one inline signature pad per person and opens the existing PDF viewer", async () => {
   const person = { name: "가상 고객", ssn: "", phone: "" };
   const record: ClaimCase = {
     id: 12, customerId: 34, attachments: [],
@@ -42,8 +42,8 @@ test("opens the signature pad directly while preserving separate document review
   };
   jest.mocked(apiRequest).mockImplementation(async (path) => {
     if (path.endsWith("/signature-status")) return { requests: [{
-      requestId: 56,
-      requiredSigners: [{ role: "insured", label: "피보험자", personName: person.name, state: "missing" }],
+      requestId: 56, documentRevision: "v1", documentsReady: true,
+      requiredSigners: [{ role: "insured", label: "피보험자", personName: person.name, personKey: "person1", state: "missing" }],
     }] } as never;
     if (path.endsWith("/availability")) return { companies: [] } as never;
     if (path.endsWith("/app-requests")) return { requests: [] } as never;
@@ -67,11 +67,13 @@ test("opens the signature pad directly while preserving separate document review
   );
   fireEvent.press(await ui.findByText("임시 저장"));
   await ui.findByText("청구 정보를 저장했습니다.");
-  expect(ui.getByText("청구서 열람")).toBeTruthy();
-  expect(ui.getByText("동의서 열람")).toBeTruthy();
-  fireEvent.press(ui.getByText("대면 서명"));
-  expect(ui.getByText("대면 서명 입력 영역")).toBeTruthy();
-  expect(downloadRemoteFile).not.toHaveBeenCalled();
+  expect(ui.getAllByText("대면 서명 입력 영역")).toHaveLength(1);
+  expect(await ui.findByText("개인정보 동의서")).toBeTruthy();
+  fireEvent.press(await ui.findByText("테스트 보험사 청구서"));
+  expect(await ui.findByText("PDF 렌더 완료")).toBeTruthy();
+  expect(downloadRemoteFile).toHaveBeenCalledWith(expect.objectContaining({
+    url: "https://example.test/api/insurance-claim/cases/12/requests/56/preview/claim",
+  }));
   ui.unmount();
   queryClient.clear();
 });

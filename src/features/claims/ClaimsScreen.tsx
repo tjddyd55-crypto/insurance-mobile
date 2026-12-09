@@ -276,9 +276,13 @@ export function ClaimsScreen({
   return (
     <View style={styles.root}>
       {editor && token ? (
-        <ClaimCaseEditor key={editor.id} record={editor} token={token} onClose={() => {
+        <ClaimCaseEditor key={editor.id} record={editor} token={token} customerSummary={customer?.id === editor.customerId ? customer : undefined} onClose={() => {
           setEditor(null);
           void client.invalidateQueries({ queryKey: ["insurance-claim-cases", customerId] });
+        }} onHistory={() => {
+          setEditor(null);
+          setCustomerId(editor.customerId);
+          void client.invalidateQueries({ queryKey: ["insurance-claim-cases", editor.customerId] });
         }} />
       ) : null}
       <AppHeader

@@ -1,6 +1,6 @@
 import { apiRequest } from "../../api/client";
 
-type Person = { name: string; ssn: string; phone: string };
+type Person = { name: string; ssn: string; phone: string; birthDate?: string };
 export type CommonData = {
   insured: Person;
   contractor: Person;

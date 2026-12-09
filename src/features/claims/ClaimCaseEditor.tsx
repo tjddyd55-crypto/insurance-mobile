@@ -12,25 +12,39 @@ import { AppText, Button, Card, Inline, Screen, Stack, TextField } from "../../d
 import { KeyboardAwareModal } from "../../design-system/components/KeyboardAwareModal";
 import { downloadRemoteFile, shareRemoteFile } from "../files/remoteFileSharing";
 
+import { formatCustomerPhone } from "../customers/customerModel";
+
 import { ClaimSignaturePad } from "./ClaimSignaturePad";
 import type { Attachment, ClaimCase, CommonData, Company, Request } from "./claimCaseApi";
 
 type Review = {
   requestId: number;
-  signer: SignatureStatus["requiredSigners"][number];
-  kind: "claim" | "consent" | "sign";
+  kind: "claim" | "consent";
 };
 type SignatureStatus = {
   requestId: number;
-  requiredSigners: { role: string; label: string; personName: string; state: "missing" | "signed" | "stale" }[];
+  documentRevision?: string;
+  documentsReady?: boolean;
+  locked?: boolean;
+  requiredSigners: { role: string; label: string; personName: string; personKey?: string; missingSigner?: boolean; state: "missing" | "signed" | "stale" }[];
+};
+type PersonTarget = { requestId: number; revision: string; state: string };
+type Signer = {
+  personKey: string;
+  role: string;
+  label: string;
+  personName: string;
+  targets: PersonTarget[];
 };
 const PERSON_FIELDS = [["name", "이름"], ["ssn", "주민등록번호"], ["phone", "연락처"]] as const;
 const ACCIDENT_FIELDS = [["accidentDatetime", "사고일시"], ["accidentPlace", "사고장소"], ["description", "사고경위"]] as const;
 const BANK_FIELDS = [["bankName", "은행"], ["accountNumber", "계좌번호"], ["accountHolder", "예금주"]] as const;
 
-export function ClaimCaseEditor({ record, token, onClose }: {
-  record: ClaimCase; token: string; onClose: () => void;
+export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, customerSummary }: {
+  record: ClaimCase; token: string; onClose: () => void; onHistory?: () => void;
+  customerSummary?: { name?: string | null; birthDate?: string | null; phone?: string | null };
 }) {
+  const customer = customerSummary ?? record.commonData.insured;
   const [attachmentChanges, setAttachmentChanges] = useState(false);
   const [attachments, setAttachments] = useState(record.attachments);
   const [requests, setRequests] = useState(record.requests);
@@ -39,9 +53,14 @@ export function ClaimCaseEditor({ record, token, onClose }: {
   const caseIdRef = useRef(record.id);
   const path = `/api/insurance-claim/cases/${caseId}`;
   const [data, setData] = useState(record.commonData);
+  const [savedData, setSavedData] = useState(record.commonData);
   const [selected, setSelected] = useState(() => record.requests.map((item) => item.insuranceCompanyId));
   const [persistedCompanies, setPersistedCompanies] = useState(selected);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(Boolean(record.id));
+  const [drawing, setDrawing] = useState(false);
+  const [remoteSigning, setRemoteSigning] = useState(false);
+  const [agreed, setAgreed] = useState<string[]>([]);
+  const [rewriting, setRewriting] = useState<string[]>([]);
   const companies = useQuery({
     queryKey: ["claim-company-availability"],
     queryFn: () => apiRequest<{ companies: Company[] }>("/api/insurance-claim/companies/availability", { token }),
@@ -63,6 +82,7 @@ export function ClaimCaseEditor({ record, token, onClose }: {
       }
       const result = await apiRequest<{ case: ClaimCase }>(savePath, { token, method: "PATCH", body: JSON.stringify({ commonData: data, attachments }) });
       setRequests(result.case.requests);
+      setSavedData(data);
       if (caseId) await signatures.refetch();
     },
     onSuccess: () => { setSaved(true); setAttachmentChanges(false); },
@@ -73,11 +93,10 @@ export function ClaimCaseEditor({ record, token, onClose }: {
     queryFn: () => apiRequest<{ requests: SignatureStatus[] }>(`${path}/signature-status`, { token }),
   });
   const signLink = useMutation({
-    mutationFn: async (role: string) => {
-      const requestIds = signatures.data?.requests.filter((item) =>
-        item.requiredSigners.some((signer) => signer.role === role && signer.state !== "signed"),
-      ).map((item) => item.requestId);
-      if (!requestIds?.length) throw new Error("서명이 필요한 보험회사가 없습니다.");
+    mutationFn: async (person: Signer) => {
+      const { role } = person;
+      const requestIds = person.targets.filter(target => target.state !== "signed").map(target => target.requestId);
+      if (!requestIds.length) throw new Error("서명이 필요한 보험회사가 없습니다.");
       const result = await apiRequest<{ url: string }>(`${path}/sign-links`, {
         token, method: "POST", body: JSON.stringify({ role, requestIds }),
       });
@@ -88,10 +107,34 @@ export function ClaimCaseEditor({ record, token, onClose }: {
       await Share.share({ message: url.href });
     },
   });
-  const unsignedRoles = new Map<string, string>();
-  signatures.data?.requests.forEach((item) => item.requiredSigners.forEach((signer) => {
-    if (signer.state !== "signed") unsignedRoles.set(signer.role, signer.label);
-  }));
+  const configured = [
+    { role: "insured", label: "피보험자", person: data.insured },
+    ...(data.contractorMode === "different" ? [{ role: "contractor", label: "계약자", person: data.contractor }] : []),
+    ...(data.beneficiaryMode === "custom" ? [{ role: "beneficiary", label: "수익자", person: data.beneficiary }] : []),
+  ];
+  const grouped = new Map<string, Signer>();
+  {
+    for (const row of signatures.data?.requests ?? []) {
+      if (!row.documentsReady || !row.documentRevision || row.locked) continue;
+      for (const signer of row.requiredSigners) {
+        if (!signer.personKey || signer.missingSigner || !signer.personName) continue;
+        if (["insured", "contractor", "beneficiary"].includes(signer.role) &&
+          !configured.some(item => item.role === signer.role)) continue;
+        const person = grouped.get(signer.personKey) ?? { ...signer, personKey: signer.personKey, targets: [] };
+        person.targets.push({ requestId: row.requestId, revision: row.documentRevision, state: signer.state });
+        grouped.set(signer.personKey, person);
+      }
+    }
+  }
+  const signers = [...configured.flatMap(({ role, label, person }) => {
+    const previous = savedData[role as "insured" | "contractor" | "beneficiary"];
+    const samePerson = person.name === previous.name && person.ssn === previous.ssn && person.phone === previous.phone;
+    const matches = samePerson ? [...grouped.values()].filter(signer => signer.role === role) : [];
+    return matches.length ? matches : [{
+      role, label, personName: person.name,
+      personKey: JSON.stringify([role, person.name, person.ssn, person.phone]), targets: [],
+    }];
+  }), ...[...grouped.values()].filter(signer => !["insured", "contractor", "beneficiary"].includes(signer.role))];
   const [review, setReview] = useState<Review | null>(null);
   const [localPdf, setLocalPdf] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState(false);
@@ -123,11 +166,17 @@ export function ClaimCaseEditor({ record, token, onClose }: {
     });
   };
   const saveSignature = useMutation({
-    mutationFn: async (base64: string) => {
-      if (!review || review.kind !== "sign") throw new Error("서명 대상을 확인해 주세요.");
-      await uploadSignature(path, token, review, base64);
+    mutationFn: async ({ png, person, targets }: { png: string; person: Signer; targets: PersonTarget[] }) => {
+      try {
+        for (const target of targets) await uploadSignature(path, token, person, target, png);
+      } finally {
+        await signatures.refetch();
+      }
     },
-    onSuccess: async () => { setReview(null); await signatures.refetch(); },
+    onSuccess: (_, { person }) => {
+      setRewriting(previous => previous.filter(key => key !== person.personKey));
+      setAgreed(previous => previous.filter(key => !key.startsWith(`${person.personKey}:`)));
+    },
   });
   const pickFiles = useMutation({
     mutationFn: async (source: "files" | "camera" | "gallery") => {
@@ -233,8 +282,7 @@ export function ClaimCaseEditor({ record, token, onClose }: {
         onChangeText={(value) => update({ [key]: { ...data[key], [field]: value } })} />
     ));
 
-  if (localPdf) {
-    return (
+  const pdfViewer = localPdf ? (
       <KeyboardAwareModal visible onRequestClose={() => { if (!busy) { closePdf(); setReview(null); } }}>
         <AppText variant="heading">{review?.kind === "claim" ? "청구서 확인" : review?.kind === "consent" ? "동의서 확인" : "첨부 PDF"}</AppText>
         <Pdf key={localPdf} source={{ uri: localPdf }} style={{ flex: 1 }} trustAllCerts={false}
@@ -243,29 +291,27 @@ export function ClaimCaseEditor({ record, token, onClose }: {
         {openLocalPdf.isError ? <AppText>다음 문서를 열지 못했습니다. 다시 시도해 주세요.</AppText> : null}
         <Button label="닫기" variant="secondary" disabled={busy} onPress={() => { closePdf(); setReview(null); }} />
       </KeyboardAwareModal>
-    );
-  }
-
-  if (review?.kind === "sign") {
-    return (
-      <KeyboardAwareModal visible onRequestClose={() => { if (!busy) setReview(null); }}>
-        <Screen>
-          <ClaimSignaturePad label={`${requests.find((item) => item.id === review.requestId)?.companyName ?? "보험회사"} · ${review.signer.label} ${review.signer.personName}`} busy={busy} onSave={(data) => saveSignature.mutate(data)}
-            onClose={() => setReview(null)} />
-          {saveSignature.isError ? <AppText>서명을 저장하지 못했습니다. 다시 시도해 주세요.</AppText> : null}
-        </Screen>
-      </KeyboardAwareModal>
-    );
-  }
+  ) : null;
 
   return (
+    <>
     <KeyboardAwareModal visible animationType="slide" onRequestClose={() => { if (!busy) onClose(); }}>
       {imageUri ? <NewsDetailImageViewerModal visible imageUrl={imageUri} onClose={closeImage} /> : null}
-      <Screen scroll>
+      <Screen scroll scrollEnabled={!drawing}>
         <Stack gap="md">
           <Inline justify="space-between">
-            <AppText variant="heading">보험금 청구</AppText>
-            <Button label="닫기" variant="secondary" disabled={busy} onPress={onClose} />
+            <Stack gap="xs">
+              <AppText variant="heading">{customer.name || "보험금 청구"}</AppText>
+              <AppText variant="caption">
+                {[customer.birthDate?.replace(/-/g, "."), customer.phone && formatCustomerPhone(customer.phone)].filter(Boolean).join(" · ")}
+              </AppText>
+            </Stack>
+            <Button label="고객 통합 이력" variant="secondary" disabled={busy} onPress={async () => {
+              if (!saved && (data !== record.commonData || selected.length || attachmentChanges)) {
+                try { await save.mutateAsync(); } catch { return; }
+              }
+              onHistory();
+            }} />
           </Inline>
           <Card variant="outlined">
             <Stack gap="sm">
@@ -326,35 +372,62 @@ export function ClaimCaseEditor({ record, token, onClose }: {
           ))}
           {["normal", "manual"].includes(data.paymentData.accountType) ? fields("paymentData", BANK_FIELDS) : null}
           <AppText variant="heading">서명 및 동의</AppText>
-          <AppText variant="caption">비대면 서명 링크에서 청구서와 동의서를 확인하고 서명합니다.</AppText>
-          {signatures.data?.requests.map((item) => (
-            <Card key={item.requestId} variant="outlined">
-              <Stack gap="xs">
-                <AppText variant="label">{requests.find((request) => request.id === item.requestId)?.companyName ?? "보험회사 서명"}</AppText>
-                {item.requiredSigners[0] ? (["claim", "consent"] as const).map((kind) => (
-                  <Button key={kind} label={kind === "claim" ? "청구서 열람" : "동의서 열람"} variant="secondary"
-                    disabled={!saved || busy}
-                    onPress={() => openReview({ requestId: item.requestId, signer: item.requiredSigners[0], kind })} />
-                )) : null}
-                {item.requiredSigners.map((signer) => (
-                  <Stack key={signer.role} gap="xs">
-                    <AppText>{signer.label} {signer.personName} · {signer.state === "signed" ? "서명 완료" : signer.state === "stale" ? "재서명 필요" : "서명 대기"}</AppText>
-                    <Button label={signer.state === "signed" ? "대면 재서명" : "대면 서명"} variant="secondary"
-                      disabled={!saved || busy || signatures.isFetching}
-                      onPress={() => setReview({ requestId: item.requestId, signer, kind: "sign" })} />
-                  </Stack>
-                ))}
-              </Stack>
-            </Card>
-          ))}
-          <Button label="서명 상태 새로고침" variant="secondary" disabled={!caseId || busy} onPress={() => void signatures.refetch()} />
-          {!saved ? <AppText variant="caption">서명 링크를 공유하려면 청구 정보를 먼저 저장해 주세요.</AppText> : null}
-          {[...unsignedRoles].map(([role, label]) => (
-            <Button key={role} label={`${label} 서명 링크 공유`} variant="secondary"
-              disabled={!saved || busy || signatures.isFetching}
-              onPress={() => signLink.mutate(role)} />
-          ))}
-          {signatures.isError || signLink.isError ? <AppText color="textSecondary">서명 상태 또는 링크를 확인하지 못했습니다.</AppText> : null}
+          <Inline gap="sm">
+            <Button label="대면 서명" variant={remoteSigning ? "secondary" : "selected"} disabled={busy} onPress={() => setRemoteSigning(false)} />
+            <Button label="비대면 서명" variant={remoteSigning ? "selected" : "secondary"} disabled={busy} onPress={() => setRemoteSigning(true)} />
+          </Inline>
+          {!saved ? <AppText variant="caption">청구 정보를 먼저 저장해 주세요.</AppText> : null}
+          {signers.map(person => {
+            const signed = person.targets.length > 0 && person.targets.every(target => target.state === "signed");
+            const isRewriting = rewriting.includes(person.personKey);
+            const targets = person.targets.filter(target => isRewriting || target.state !== "signed");
+            const consentKey = (target: PersonTarget) => `${person.personKey}:${target.requestId}:${target.revision}`;
+            const signingDisabled = !saved || busy || signatures.isFetching;
+            return (
+              <Card key={person.personKey} variant="outlined">
+                <Stack gap="xs">
+                  <AppText variant="heading">{person.label} 서명</AppText>
+                  <AppText>{person.personName || "이름을 입력해 주세요."} · {signed ? "서명 완료" : person.targets.some(target => target.state === "stale") ? "재서명 필요" : "서명 대기"}</AppText>
+                  {remoteSigning ? (
+                    !signed ? <Button label="비대면 서명 링크 공유" variant="secondary"
+                      disabled={signingDisabled || !targets.length} onPress={() => signLink.mutate(person)} /> : null
+                  ) : (
+                    <>
+                      {targets.map(target => {
+                        const name = requests.find(request => request.id === target.requestId)?.companyName ?? "보험회사";
+                        const key = consentKey(target);
+                        return (
+                          <Stack key={target.requestId} gap="xs">
+                            <Inline gap="sm">
+                              <Button label={`${name} 청구서`} variant="secondary" disabled={signingDisabled}
+                                onPress={() => openReview({ requestId: target.requestId, kind: "claim" })} />
+                              <Button label="개인정보 동의서" variant="secondary" disabled={signingDisabled}
+                                onPress={() => openReview({ requestId: target.requestId, kind: "consent" })} />
+                            </Inline>
+                            <Button label="문서를 확인하고 서명에 동의" variant={agreed.includes(key) ? "selected" : "secondary"}
+                              disabled={signingDisabled} onPress={() => setAgreed(previous =>
+                                previous.includes(key) ? previous.filter(item => item !== key) : [...previous, key]
+                              )} />
+                          </Stack>
+                        );
+                      })}
+                      {signed && !isRewriting ? <Button label="재작성" variant="secondary" disabled={signingDisabled}
+                        onPress={() => setRewriting(previous => [...previous, person.personKey])} /> : (
+                        <ClaimSignaturePad label={person.personName} busy={busy}
+                          disabled={signingDisabled || !targets.length}
+                          consented={targets.every(target => agreed.includes(consentKey(target)))}
+                          onDrawingChange={setDrawing}
+                          onSave={png => saveSignature.mutate({ png, person, targets })} />
+                      )}
+                    </>
+                  )}
+                </Stack>
+              </Card>
+            );
+          })}
+          {saveSignature.isError || signLink.isError || signatures.isError ? (
+            <AppText color="textSecondary">서명 또는 링크를 처리하지 못했습니다. 문서와 서명 상태를 확인해 주세요.</AppText>
+          ) : null}
           <AppText variant="heading">첨부자료</AppText>
           <Button label="사진·PDF 선택" disabled={!caseId || busy || attachmentChanges} loading={pickFiles.isPending} onPress={() => pickFiles.mutate("files")} />
           <Button label="카메라 촬영" variant="secondary" disabled={!caseId || busy || attachmentChanges} onPress={() => pickFiles.mutate("camera")} />
@@ -439,23 +512,26 @@ export function ClaimCaseEditor({ record, token, onClose }: {
         </Stack>
       </Screen>
     </KeyboardAwareModal>
+    {pdfViewer}
+    </>
   );
 }
 
 const styles = StyleSheet.create({ thumbnail: { width: 72, height: 72 } });
 
 
-async function uploadSignature(path: string, token: string, review: Review, base64: string) {
+async function uploadSignature(path: string, token: string, person: Signer, target: PersonTarget, base64: string) {
   const file = new File(Paths.cache, `claim-signature-${Date.now()}.png`);
   file.create();
   try {
     file.write(base64, { encoding: "base64" });
     const body = new FormData();
     body.append("file", { uri: file.uri, name: "signature.png", type: "image/png" } as unknown as Blob);
-    body.append("role", review.signer.role);
+    body.append("role", person.role);
     body.append("method", "in_person");
-    body.append("signerName", review.signer.personName);
-    const result = await apiRequest<{ ok: boolean }>(`${path}/requests/${review.requestId}/signatures`, { token, method: "POST", body });
+    body.append("documentRevision", target.revision);
+    body.append("personKey", person.personKey);
+    const result = await apiRequest<{ ok: boolean }>(`${path}/requests/${target.requestId}/signatures`, { token, method: "POST", body });
     if (!result.ok) throw new Error("서명 저장에 실패했습니다.");
   } finally {
     if (file.exists) file.delete();
