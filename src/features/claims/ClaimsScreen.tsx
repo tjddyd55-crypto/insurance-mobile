@@ -88,6 +88,7 @@ export function ClaimsScreen({
   });
   const [status, setStatus] = useState<ClaimStatus | "">("");
   const [picker, setPicker] = useState(false);
+  const [newClaimPicker, setNewClaimPicker] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(initialClaimId);
   const [nextStatus, setNextStatus] = useState<ClaimStatus>("processing");
@@ -99,6 +100,11 @@ export function ClaimsScreen({
   const [detailActionError, setDetailActionError] = useState("");
   const [detailActionNotice, setDetailActionNotice] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
+  useEffect(() => {
+    if (!picker || !search.trim()) return;
+    const timer = setTimeout(() => setSubmittedSearch(search.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [picker, search]);
   const customers = useQuery({
     queryKey: ["claim-customer-search", submittedSearch],
     queryFn: () => searchCustomers(token, submittedSearch, { limit: 30 }),
@@ -351,7 +357,7 @@ export function ClaimsScreen({
                   }
                   variant="secondary"
                   fullWidth
-                  onPress={() => setPicker(true)}
+                  onPress={() => { setNewClaimPicker(false); setPicker(true); }}
                 />
               ) : null}
               <ScrollView
@@ -380,6 +386,12 @@ export function ClaimsScreen({
                   <AppText color="success">{notice}</AppText>
                 </Card>
               ) : null}
+              {!customerId && token ? <Button label="신규 청구" onPress={() => {
+                setNewClaimPicker(true);
+                setSearch("");
+                setSubmittedSearch("");
+                setPicker(true);
+              }} /> : null}
               {customerId && token ? (
                 <Stack gap="sm">
                   <Button label="신규 청구" loading={openEditor.isPending}
@@ -458,13 +470,14 @@ export function ClaimsScreen({
         open={picker}
         customers={submittedSearch ? customers.data ?? [] : []}
         search={search}
-        fixed={Boolean(initialCustomerId)}
+        fixed={Boolean(initialCustomerId) || newClaimPicker}
         onSearchChange={(value) => { setSearch(value); setSubmittedSearch(""); }}
-        onSearch={() => setSubmittedSearch(search.trim())}
+        onRegister={newClaimPicker ? () => { setPicker(false); router.push("/customers/new"); } : undefined}
         onClose={() => setPicker(false)}
         onSelect={(id) => {
           setCustomerId(id);
           setPicker(false);
+          if (newClaimPicker && id) openEditor.mutate({ kind: "new", customerId: id });
         }}
       />
       <ClaimDetailModal

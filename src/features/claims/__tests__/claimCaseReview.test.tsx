@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render } from "@testing-library/react-native";
+import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { apiRequest } from "../../../api/client";
@@ -23,9 +23,9 @@ jest.mock("react-native-pdf", () => ({
   },
 }));
 jest.mock("../ClaimSignaturePad", () => ({
-  ClaimSignaturePad: () => {
-    const { Text } = jest.requireActual("react-native");
-    return <Text>대면 서명 입력 영역</Text>;
+  ClaimSignaturePad: ({ onChange }: { onChange: (png: string) => void }) => {
+    const { Pressable, Text } = jest.requireActual("react-native");
+    return <Pressable onPress={() => onChange("synthetic-png")}><Text>대면 서명 입력 영역</Text></Pressable>;
   },
 }));
 jest.mock("../../files/remoteFileSharing", () => ({ downloadRemoteFile: jest.fn() }));
@@ -65,10 +65,11 @@ test("renders one inline signature pad per person and opens the existing PDF vie
       </DesignSystemProvider>
     </SafeAreaProvider>,
   );
-  fireEvent.press(await ui.findByText("임시 저장"));
   await ui.findByText("청구 정보를 저장했습니다.");
+  await waitFor(() => expect(ui.getByRole("button", { name: "비대면서명" })).toBeEnabled());
+  fireEvent.press(await ui.findByText("대면 서명 입력 영역"));
   expect(ui.getAllByText("대면 서명 입력 영역")).toHaveLength(1);
-  expect(await ui.findByText("개인정보 동의서")).toBeTruthy();
+  expect(await ui.findByText("테스트 보험사 동의서")).toBeTruthy();
   fireEvent.press(await ui.findByText("테스트 보험사 청구서"));
   expect(await ui.findByText("PDF 렌더 완료")).toBeTruthy();
   expect(downloadRemoteFile).toHaveBeenCalledWith(expect.objectContaining({
