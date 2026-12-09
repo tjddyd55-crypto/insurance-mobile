@@ -24,11 +24,13 @@ export async function getNewsletterFeed(
   token: string | null,
   gaCode: string,
   channel: NewsChannel,
+  search = '',
 ): Promise<NewsletterFeed> {
   const q = new URLSearchParams({
     gaCode: gaCode.trim(),
     limit: '500',
     channel,
+    q: search.trim(),
   });
   return apiRequest<NewsletterFeed>(`/api/insurer-news/feed?${q}`, {
     token: auth(token),

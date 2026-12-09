@@ -91,8 +91,8 @@ export function NewslettersScreen(props: NewslettersScreenProps) {
   const initialNewsletterId = String(props.initialNewsletterId ?? '').trim();
 
   const channelQuery = useQuery({
-    queryKey: ['newsletters', channel, user?.gaCode],
-    queryFn: () => getNewsletterFeed(token, user?.gaCode ?? '', channel!),
+    queryKey: ['newsletters', channel, user?.gaCode, user?.id, channel === 'INSURER' ? search : ''],
+    queryFn: () => getNewsletterFeed(token, user?.gaCode ?? '', channel!, channel === 'INSURER' ? search : ''),
     enabled: Boolean(!isBoard && token && user?.gaCode && channel),
   });
   const boardQuery = useQuery({
@@ -165,7 +165,7 @@ export function NewslettersScreen(props: NewslettersScreenProps) {
           {insurers.map((row) => (
             <Button
               key={row.insurerSlug}
-              label={`${row.insurerName} ${row.newsletterCount}`}
+              label={`${row.insurerName} ${row.newsletterCount}건`}
               size="sm"
               variant={insurer === row.insurerSlug ? 'selected' : 'secondary'}
               onPress={() => setInsurer(row.insurerSlug)}
