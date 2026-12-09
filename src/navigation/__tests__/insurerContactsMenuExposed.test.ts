@@ -10,7 +10,7 @@ describe('업무편의 원수사 연락처 노출', () => {
     const link = section?.children.find((c) => c.id === 'insurance-contacts');
     expect(link).toMatchObject({ label: '원수사 연락처', nativePath: '/insurance/contacts', mode: 'NATIVE' });
     expect(section?.label).toBe('업무편의');
-    expect(section?.children.map((c) => c.id).slice(0, 2)).toEqual(['education-schedule', 'insurance-contacts']);
+    expect(section?.children.map((c) => c.id).slice(0, 2)).toEqual(['insurance-contacts', 'account-credentials']);
   });
   it('나머지 3개 숨김 경로는 그대로 숨김', () => {
     expect([...HIDDEN_CONTACTS_MENU_PATHS]).toEqual(['/contacts', '/insurance/company-registry', '/contacts/manage']);

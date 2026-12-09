@@ -62,23 +62,24 @@ describe('native session menu policy', () => {
   test('keeps the USER section and link order aligned with Web', () => {
     const menu = buildNativeMenuForSession(user(), capabilities);
     expect(menu.map((section) => section.label)).toEqual([
-      '할일 및 알림',
+      '일정관리',
       '고객관리',
       '고객 상담',
       '소식지',
-      '신청서',
+      '청구하기',
+      '메모',
       '팀관리',
       '업무편의',
       '내정보',
     ]);
     expect(labels(menu)).toEqual([
-      '오늘의 TA', '할일', '일정 관리', '메모', '알림',
-      '고객리스트', '고객 지도', '카드 수납', '고객소식지', '청구관리',
+      '일정 관리', '오늘의 TA', '할일', '알림', '교육일정',
+      '고객리스트', '고객 지도', '고객소식지',
       '내 바인더', '시뮬레이션',
       '원수사소식지', '손해사정사 소식지',
-      '신청서 작성', '신청서 작성내역',
+      '청구관리', '메모',
       '팀원리스트', '팀 게시판', '팀 자료',
-      '교육일정', '원수사 연락처', '계정관리', '설계사이트',
+      '원수사 연락처', '보험사 계정관리', '설계사이트', '카드 수납',
       '내 저장공간', '내정보관리', '쿠폰 적용', '문의요청',
     ]);
   });
@@ -127,6 +128,7 @@ describe('native session menu policy', () => {
       'insurance-contacts',
       'account-credentials',
       'insurer-sites',
+      'premium-payments',
     ]);
   });
 
@@ -204,16 +206,16 @@ describe('native session menu policy', () => {
           policyActive: true,
         },
       }), capabilities);
-      expect(menu).toHaveLength(8);
+      expect(menu).toHaveLength(9);
       // SMS is PC-only; paid/trial must retain the same mobile menu as FREE.
       expect(labels(menu)).toEqual([
-        '오늘의 TA', '할일', '일정 관리', '메모', '알림',
-        '고객리스트', '고객 지도', '카드 수납', '고객소식지', '청구관리',
+        '일정 관리', '오늘의 TA', '할일', '알림', '교육일정',
+        '고객리스트', '고객 지도', '고객소식지',
         '내 바인더', '시뮬레이션',
         '원수사소식지', '손해사정사 소식지',
-        '신청서 작성', '신청서 작성내역',
+        '청구관리', '메모',
         '팀원리스트', '팀 게시판', '팀 자료',
-        '교육일정', '원수사 연락처', '계정관리', '설계사이트',
+        '원수사 연락처', '보험사 계정관리', '설계사이트', '카드 수납',
         '내 저장공간', '내정보관리', '쿠폰 적용', '문의요청',
       ]);
       expect(labels(menu)).not.toContain('문자 발송');
