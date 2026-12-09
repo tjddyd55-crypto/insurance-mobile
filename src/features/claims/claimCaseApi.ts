@@ -33,14 +33,17 @@ export async function openClaimEntry(token: string, entry: ClaimEntry) {
       token, method: entry.kind === "reclaim" ? "POST" : "GET",
     });
   }
-  if (!("customerId" in entry)) throw new Error("고객을 선택해 주세요.");
+  if (entry.kind === "new") {
+    const { commonData } = await apiRequest<{ commonData: CommonData }>(
+      `/api/insurance-claim/customers/${entry.customerId}/new-draft`, { token },
+    );
+    return { case: { id: 0, customerId: entry.customerId, commonData, attachments: [], requests: [] } };
+  }
+  if (entry.kind !== "customer_app") throw new Error("고객을 선택해 주세요.");
   return apiRequest<{ case: ClaimCase }>("/api/insurance-claim/cases", {
     token, method: "POST",
     body: JSON.stringify({
-      customerId: entry.customerId,
-      entryType: entry.kind,
-      customerClaimRequestId: entry.kind === "customer_app" ? entry.requestId : undefined,
+      customerId: entry.customerId, entryType: entry.kind, customerClaimRequestId: entry.requestId,
     }),
   });
 }
-

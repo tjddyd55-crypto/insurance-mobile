@@ -7,12 +7,11 @@ const request = jest.mocked(apiRequest);
 
 beforeEach(() => request.mockClear());
 
-test("creates a new draft through the common claim API", async () => {
-  await openClaimEntry("fixture", { kind: "new", customerId: 12 });
-  expect(request).toHaveBeenCalledWith("/api/insurance-claim/cases", {
-    token: "fixture", method: "POST",
-    body: JSON.stringify({ customerId: 12, entryType: "new" }),
-  });
+test("opens a new draft without inserting a case", async () => {
+  request.mockResolvedValueOnce({ commonData: { claimData: { claimType: "disease" } } });
+  const result = await openClaimEntry("fixture", { kind: "new", customerId: 12 });
+  expect(result.case.id).toBe(0);
+  expect(request).toHaveBeenCalledWith("/api/insurance-claim/customers/12/new-draft", { token: "fixture" });
 });
 
 test("imports a customer app request by its original ID", async () => {

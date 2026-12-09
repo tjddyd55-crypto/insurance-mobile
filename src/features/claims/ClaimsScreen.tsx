@@ -32,8 +32,8 @@ import {
   type AppTheme,
 } from "../../design-system";
 import { resolveCustomerAppAlimtalkFeedback } from "../customers/customerAppShareModel";
-import { listCustomers } from "../customers/customersApi";
-import { CUSTOMER_LIST_STALE_MS, customerQueryKeys } from "../customers/queryKeys";
+import { getCustomer } from "../customers/customersApi";
+import { searchCustomers } from "../customers/customerSearchApi";
 import { formatCustomerPhone } from "../customers/customerModel";
 import { useCustomerDetailBack } from "../customers/customerWorkspaceNavigation";
 import {
@@ -98,15 +98,17 @@ export function ClaimsScreen({
   const [bundleKind, setBundleKind] = useState<"pdf" | "zip" | null>(null);
   const [detailActionError, setDetailActionError] = useState("");
   const [detailActionNotice, setDetailActionNotice] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
   const customers = useQuery({
-    queryKey: customerQueryKeys.all,
-    queryFn: () => listCustomers(token),
-    enabled: Boolean(token),
-    staleTime: CUSTOMER_LIST_STALE_MS,
+    queryKey: ["claim-customer-search", submittedSearch],
+    queryFn: () => searchCustomers(token, submittedSearch, { limit: 30 }),
+    enabled: Boolean(token && picker && submittedSearch),
   });
-  const customer = customers.data?.customers.find(
-    (row) => row.id === customerId,
-  );
+  const { data: customer } = useQuery({
+    queryKey: ["claim-selected-customer", customerId],
+    queryFn: () => getCustomer(token, customerId!),
+    enabled: Boolean(token && customerId),
+  });
   useEffect(() => {
     setCustomerId(initialCustomerId);
     setSelectedId(initialClaimId);
@@ -450,10 +452,11 @@ export function ClaimsScreen({
       </Screen>
       <ClaimCustomerPickerModal
         open={picker}
-        customers={customers.data?.customers ?? []}
+        customers={submittedSearch ? customers.data ?? [] : []}
         search={search}
         fixed={Boolean(initialCustomerId)}
-        onSearchChange={setSearch}
+        onSearchChange={(value) => { setSearch(value); setSubmittedSearch(""); }}
+        onSearch={() => setSubmittedSearch(search.trim())}
         onClose={() => setPicker(false)}
         onSelect={(id) => {
           setCustomerId(id);

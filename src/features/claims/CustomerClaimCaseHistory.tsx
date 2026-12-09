@@ -8,6 +8,7 @@ import { formatClaimDate } from "./claimsModel";
 type ClaimCaseHistoryRow = {
   id: number;
   createdAt: string;
+  updatedAt?: string;
   status: string;
   attachmentsCount: number;
   requestSummaries: { companyName: string | null }[];
@@ -39,7 +40,7 @@ export function CustomerClaimCaseHistory({
         `/api/customers/${customerId}/insurance-claim/cases`,
         { token },
       );
-      return result.cases;
+      return [...result.cases].sort((a, b) => (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt) || b.id - a.id);
     },
   });
 
@@ -83,8 +84,10 @@ export function CustomerClaimCaseHistory({
                 <Button label="이어서 작성" variant="secondary" disabled={busy}
                   onPress={() => onOpen({ kind: "resume", caseId: row.id })} />
               ) : null}
-              <Button label="재청구" variant="secondary" disabled={busy}
-                onPress={() => onOpen({ kind: "reclaim", caseId: row.id })} />
+              {!["draft", "ready", "signature_pending"].includes(row.status) ? (
+                <Button label="재청구" variant="secondary" disabled={busy}
+                  onPress={() => onOpen({ kind: "reclaim", caseId: row.id })} />
+              ) : null}
             </Stack>
           </Card>
         );

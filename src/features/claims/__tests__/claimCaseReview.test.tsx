@@ -30,7 +30,7 @@ jest.mock("../ClaimSignaturePad", () => ({
 }));
 jest.mock("../../files/remoteFileSharing", () => ({ downloadRemoteFile: jest.fn() }));
 
-test("requires both insurer documents to render before opening the in-person signature pad", async () => {
+test("opens the signature pad directly while preserving separate document review", async () => {
   const person = { name: "가상 고객", ssn: "", phone: "" };
   const record: ClaimCase = {
     id: 12, customerId: 34, attachments: [],
@@ -67,23 +67,11 @@ test("requires both insurer documents to render before opening the in-person sig
   );
   fireEvent.press(await ui.findByText("임시 저장"));
   await ui.findByText("청구 정보를 저장했습니다.");
+  expect(ui.getByText("청구서 열람")).toBeTruthy();
+  expect(ui.getByText("동의서 열람")).toBeTruthy();
   fireEvent.press(ui.getByText("대면 서명"));
-  await ui.findByText("청구서 확인");
-  expect(ui.getByRole("button", { name: "청구서 확인 · 동의서 보기" })).toBeDisabled();
-  fireEvent.press(ui.getByText("PDF 렌더 완료"));
-  fireEvent.press(ui.getByText("청구서 확인 · 동의서 보기"));
-  await ui.findByText("동의서 확인");
-  expect(ui.getByRole("button", { name: "동의서 확인 · 서명하기" })).toBeDisabled();
-  fireEvent.press(ui.getByText("PDF 렌더 완료"));
-  fireEvent.press(ui.getByText("동의서 확인 · 서명하기"));
   expect(ui.getByText("대면 서명 입력 영역")).toBeTruthy();
-  expect(downloadRemoteFile).toHaveBeenNthCalledWith(1, expect.objectContaining({
-    url: "https://example.test/api/insurance-claim/cases/12/requests/56/preview/claim",
-    headers: { Authorization: "Bearer synthetic-test-token" },
-  }));
-  expect(downloadRemoteFile).toHaveBeenNthCalledWith(2, expect.objectContaining({
-    url: "https://example.test/api/insurance-claim/cases/12/requests/56/preview/consent",
-  }));
+  expect(downloadRemoteFile).not.toHaveBeenCalled();
   ui.unmount();
   queryClient.clear();
 });

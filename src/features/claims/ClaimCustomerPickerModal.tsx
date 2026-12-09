@@ -23,6 +23,7 @@ export function ClaimCustomerPickerModal({
   search,
   fixed,
   onSearchChange,
+  onSearch,
   onClose,
   onSelect,
 }: {
@@ -31,22 +32,13 @@ export function ClaimCustomerPickerModal({
   search: string;
   fixed: boolean;
   onSearchChange: (value: string) => void;
+  onSearch: () => void;
   onClose: () => void;
   onSelect: (id: number | null) => void;
 }) {
   const theme = useAppTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const query = search.trim().toLowerCase();
-  const rows = customers
-    .filter((customer) => {
-      const phoneQuery = query.replace(/\D/g, "");
-      return (
-        !query ||
-        customer.name.toLowerCase().includes(query) ||
-        customer.phone.replace(/\D/g, "").includes(phoneQuery)
-      );
-    })
-    .slice(0, 100);
+  const rows = customers;
 
   return (
     <ModalShell
@@ -64,8 +56,10 @@ export function ClaimCustomerPickerModal({
           placeholder="이름 또는 연락처 검색"
           value={search}
           onChangeText={onSearchChange}
+          onSubmitEditing={onSearch}
           autoFocus
         />
+        <Button label="검색" disabled={!search.trim()} onPress={onSearch} />
         {!fixed ? (
           <Button
             label="전체 고객 청구"
