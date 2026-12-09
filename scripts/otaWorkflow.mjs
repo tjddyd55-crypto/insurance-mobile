@@ -2,6 +2,7 @@
  * Manual production OTA helpers.
  * The selected runtime must match the targeted production binary.
  */
+import { Buffer } from 'node:buffer';
 import { pathToFileURL } from 'node:url';
 
 const DEFAULT_RUNTIME = '1.0.7';
