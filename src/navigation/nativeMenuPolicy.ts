@@ -44,14 +44,53 @@ export function isExpiredNativePathAllowed(pathname: string): boolean {
   );
 }
 
+/** Reorganize existing USER routes only; do not enable PC-only features on native. */
+function reorganizeUserSections(sections: NativeMenuSection[]): NativeMenuSection[] {
+  const find = (id: string) => sections.find(s => s.id === id)
+  const child = (section: string, id: string) => find(section)?.children.find(c => c.id === id)
+  const present = (links: (NativeMenuLink | undefined)[]): NativeMenuLink[] => links.filter((c): c is NativeMenuLink => Boolean(c))
+  const tasks = find('tasks-alerts')
+  const customers = find('customers')
+  const convenience = find('convenience')
+  const memo = child('tasks-alerts', 'memo')
+  const claim = child('customers', 'claim-requests')
+  const payment = child('customers', 'premium-payments')
+  const education = child('convenience', 'education-schedule')
+  const result: NativeMenuSection[] = []
+  for (const section of sections) {
+    if (section.id === 'applications') {
+      if (claim) result.push({ type: 'section', id: 'claims', label: '청구하기', roles: ['USER'], children: [claim] })
+      if (memo) result.push({ type: 'section', id: 'memo', label: '메모', roles: ['USER'], children: [memo] })
+      continue
+    }
+    if (section === tasks) {
+      result.push({ ...section, label: '일정관리', children: present([
+        child('tasks-alerts', 'schedule'), child('tasks-alerts', 'ta-call'), child('tasks-alerts', 'todos'),
+        child('tasks-alerts', 'notifications'), education,
+      ]) })
+    } else if (section === customers) {
+      result.push({ ...section, children: section.children.filter(c => c.id !== 'claim-requests' && c.id !== 'premium-payments') })
+    } else if (section === convenience) {
+      result.push({ ...section, children: [
+        ...section.children.filter(c => c.id !== 'education-schedule').map(c => c.id === 'account-credentials' ? { ...c, label: '보험사 계정관리' } : c),
+        ...present([payment]),
+      ] })
+    } else {
+      result.push(section)
+    }
+  }
+  return result
+}
+
 function sessionMenu(user: AuthUser): NativeMenuSection[] {
-  return filterMenuForRole(USER_APP_MENU, user.role).map((section) => ({
+  const sections = filterMenuForRole(USER_APP_MENU, user.role).map((section) => ({
     ...section,
     children: section.children
       .filter((child) => !isHiddenIosBillingPath(child.nativePath))
       .filter((child) => child.id !== 'education-schedule' || canAccessNativeEducationSchedule(user))
       .map((child) => ({ ...child })),
   }));
+  return user.role === 'USER' ? reorganizeUserSections(sections) : sections;
 }
 
 export function isPublicGeneralAccount(user: AuthUser): boolean {
