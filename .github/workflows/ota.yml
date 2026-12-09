@@ -82,10 +82,16 @@ jobs:
               exit 1
               ;;
           esac
-          npx --yes eas-cli@16 update \
-            --channel native-production \
-            --environment production \
-            --platform "${OTA_PLATFORM}" \
-            --message "${OTA_MESSAGE}" \
-            --non-interactive | tee /tmp/eas-update.txt
-          node scripts/otaWorkflow.mjs group-id /tmp/eas-update.txt
+          platforms=("$OTA_PLATFORM")
+          if [[ "$OTA_PLATFORM" == "all" ]]; then
+            platforms=(android ios)
+          fi
+          for platform in "${platforms[@]}"; do
+            npx --yes eas-cli@16 update \
+              --channel native-production \
+              --environment production \
+              --platform "$platform" \
+              --message "$OTA_MESSAGE" \
+              --non-interactive | tee "/tmp/eas-update-$platform.txt"
+            OTA_PLATFORM="$platform" node scripts/otaWorkflow.mjs group-id "/tmp/eas-update-$platform.txt"
+          done
