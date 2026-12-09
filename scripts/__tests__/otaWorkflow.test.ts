@@ -8,7 +8,7 @@ import { join } from 'path';
 function run(args: string[], env: NodeJS.ProcessEnv = {}) {
   return execFileSync('node', ['scripts/otaWorkflow.mjs', ...args], {
     encoding: 'utf8',
-    env: { ...process.env, ...env },
+    env: { ...process.env, OTA_RUNTIME: '', ...env },
   });
 }
 
@@ -30,6 +30,17 @@ describe('manual OTA workflow script', () => {
     expect(() => run(['assert-runtime', file])).toThrow();
     writeFileSync(file, JSON.stringify({ version: '1.0.7', runtimeVersion: 'production' }));
     expect(() => run(['assert-runtime', file])).toThrow();
+  });
+
+  it('accepts 1.0.8 only when the targeted runtime and binary match', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ota-runtime-'));
+    const file = join(dir, 'config.json');
+    writeFileSync(file, JSON.stringify({ version: '1.0.8', runtimeVersion: { policy: 'appVersion' } }));
+    const target = { OTA_RUNTIME: '1.0.8' };
+    expect(run(['assert-runtime', file], target)).toContain('runtimeVersion=1.0.8');
+    expect(() => run(['assert-runtime', file])).toThrow();
+    writeFileSync(file, JSON.stringify({ version: '1.0.8', runtimeVersion: '1.0.7' }));
+    expect(() => run(['assert-runtime', file], target)).toThrow();
   });
 
   it('writes the eas update group ID into the job summary', () => {
