@@ -67,7 +67,7 @@ export function AppDrawerContent(props: DrawerContentComponentProps) {
         <View style={styles.nav}>
           {menu.map((section, index) => (
             <View key={section.id} style={[styles.section, index > 0 && styles.sectionDivided]}>
-              <AppText variant="label" style={styles.sectionLabel}>{section.label}</AppText>
+              {section.id !== 'memo' ? <AppText variant="label" style={styles.sectionLabel}>{section.label}</AppText> : null}
               {section.children.map((child) => {
                 const disabled =
                   child.disabled || child.mode === 'DISABLED' || child.mode === 'PC_ONLY';
