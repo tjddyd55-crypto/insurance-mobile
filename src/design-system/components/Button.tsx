@@ -27,6 +27,7 @@ export type ButtonSize = 'sm' | 'md' | 'lg';
 
 export type ButtonProps = Omit<PressableProps, 'children'> & {
   label: string;
+  labelNumberOfLines?: number;
   loading?: boolean;
   variant?: ButtonVariant;
   size?: ButtonSize;
@@ -37,6 +38,7 @@ export type ButtonProps = Omit<PressableProps, 'children'> & {
 
 export function Button({
   label,
+  labelNumberOfLines = 1,
   loading = false,
   variant = 'secondary',
   size = 'md',
@@ -89,7 +91,7 @@ export function Button({
               fontWeight:
                 variant === 'actionEmphasis' || variant === 'primary' ? '700' : '600',
             }}
-            numberOfLines={1}
+            numberOfLines={labelNumberOfLines}
           >
             {label}
           </AppText>
