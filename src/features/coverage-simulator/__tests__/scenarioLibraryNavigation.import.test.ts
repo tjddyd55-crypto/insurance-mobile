@@ -1,6 +1,6 @@
 // @ts-nocheck
-const fs = require('fs');
-const path = require('path');
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 describe('ScenarioLibraryCrudPanel navigation', () => {
   it('opens simulation list on card tap instead of jumping to editor', () => {

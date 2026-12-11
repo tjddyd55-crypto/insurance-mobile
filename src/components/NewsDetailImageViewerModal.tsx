@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Image, Modal, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
@@ -45,16 +45,16 @@ export function NewsDetailImageViewerModal({ visible, imageUrl, onClose }: Props
 
   const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
 
-  const resetTransform = () => {
-    scale.value = NEWS_DETAIL_ZOOM_MIN;
-    savedScale.value = NEWS_DETAIL_ZOOM_MIN;
-    gestureStartScale.value = 1;
-    pinchActive.value = false;
-    translateX.value = 0;
-    translateY.value = 0;
-    savedTranslateX.value = 0;
-    savedTranslateY.value = 0;
-  };
+  const resetTransform = useCallback(() => {
+    scale.set(NEWS_DETAIL_ZOOM_MIN);
+    savedScale.set(NEWS_DETAIL_ZOOM_MIN);
+    gestureStartScale.set(1);
+    pinchActive.set(false);
+    translateX.set(0);
+    translateY.set(0);
+    savedTranslateX.set(0);
+    savedTranslateY.set(0);
+  }, [gestureStartScale, pinchActive, savedScale, savedTranslateX, savedTranslateY, scale, translateX, translateY]);
 
   const uri = String(imageUrl ?? '').trim();
   const imageLayoutWidth = width;
@@ -65,7 +65,7 @@ export function NewsDetailImageViewerModal({ visible, imageUrl, onClose }: Props
       resetTransform();
       setNaturalSize({ width: 0, height: 0 });
     }
-  }, [visible]);
+  }, [resetTransform, visible]);
 
   useEffect(() => {
     resetTransform();
@@ -82,7 +82,7 @@ export function NewsDetailImageViewerModal({ visible, imageUrl, onClose }: Props
         setNaturalSize({ width: 0, height: 0 });
       },
     );
-  }, [imageUrl]);
+  }, [resetTransform, uri]);
 
   useEffect(() => {
     const rendered = calculateContainRenderedSize(
@@ -91,11 +91,11 @@ export function NewsDetailImageViewerModal({ visible, imageUrl, onClose }: Props
       naturalSize.width,
       naturalSize.height,
     );
-    renderedWidth.value = rendered.width;
-    renderedHeight.value = rendered.height;
-    viewportWidth.value = imageLayoutWidth;
-    viewportHeight.value = imageLayoutHeight;
-  }, [imageLayoutWidth, imageLayoutHeight, naturalSize.width, naturalSize.height]);
+    renderedWidth.set(rendered.width);
+    renderedHeight.set(rendered.height);
+    viewportWidth.set(imageLayoutWidth);
+    viewportHeight.set(imageLayoutHeight);
+  }, [imageLayoutWidth, imageLayoutHeight, naturalSize.width, naturalSize.height, renderedHeight, renderedWidth, viewportHeight, viewportWidth]);
 
   const applyClampedTranslation = (nextX: number, nextY: number, commit: boolean) => {
     'worklet';
@@ -110,10 +110,10 @@ export function NewsDetailImageViewerModal({ visible, imageUrl, onClose }: Props
       viewportHeight.value > 0;
 
     if (scale.value <= NEWS_DETAIL_ZOOM_MIN || !hasValidGeometry) {
-      translateX.value = 0;
-      translateY.value = 0;
-      savedTranslateX.value = 0;
-      savedTranslateY.value = 0;
+      translateX.set(0);
+      translateY.set(0);
+      savedTranslateX.set(0);
+      savedTranslateY.set(0);
       return;
     }
 
@@ -125,31 +125,31 @@ export function NewsDetailImageViewerModal({ visible, imageUrl, onClose }: Props
       viewportHeight.value,
     );
     const clamped = clampTranslation(nextX, nextY, bounds);
-    translateX.value = clamped.x;
-    translateY.value = clamped.y;
+    translateX.set(clamped.x);
+    translateY.set(clamped.y);
     if (commit) {
-      savedTranslateX.value = clamped.x;
-      savedTranslateY.value = clamped.y;
+      savedTranslateX.set(clamped.x);
+      savedTranslateY.set(clamped.y);
     }
   };
 
   const pinchGesture = Gesture.Pinch()
     .onStart((event) => {
       'worklet';
-      pinchActive.value = true;
-      savedScale.value = scale.value;
-      gestureStartScale.value = event.scale > 0 ? event.scale : 1;
+      pinchActive.set(true);
+      savedScale.set(scale.value);
+      gestureStartScale.set(event.scale > 0 ? event.scale : 1);
     })
     .onUpdate((event) => {
       'worklet';
       if (event.numberOfPointers < 2) return;
-      scale.value = continuousNewsPinchScale(savedScale.value, gestureStartScale.value, event.scale);
+      scale.set(continuousNewsPinchScale(savedScale.value, gestureStartScale.value, event.scale));
       applyClampedTranslation(translateX.value, translateY.value, true);
     })
     .onFinalize(() => {
       'worklet';
-      savedScale.value = scale.value;
-      pinchActive.value = false;
+      savedScale.set(scale.value);
+      pinchActive.set(false);
       // Do not animate/snap to a discrete zoom value or recompute focal geometry on release.
     });
 

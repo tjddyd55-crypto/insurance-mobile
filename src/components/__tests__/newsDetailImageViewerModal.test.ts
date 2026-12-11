@@ -1,6 +1,6 @@
 // @ts-nocheck
-const fs = require('fs');
-const path = require('path');
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 function readSource(fileName: string): string {
   return fs.readFileSync(path.join(__dirname, '..', fileName), 'utf8');
@@ -18,7 +18,8 @@ describe('NewsDetailImageViewerModal', () => {
   it('resets transform when image url changes', () => {
     const source = readSource('NewsDetailImageViewerModal.tsx');
     expect(source).toMatch(/resetTransform/);
-    expect(source).toMatch(/\[imageUrl\]/);
+    expect(source).toMatch(/const uri = String\(imageUrl .+?\.trim\(\)/);
+    expect(source).toMatch(/useEffect\(\(\) => \{\s*resetTransform\(\);[\s\S]+?\}, \[resetTransform, uri\]\)/);
   });
 
   it('clamps pan using contain rendered size and viewport bounds', () => {
@@ -47,6 +48,6 @@ it('commits the last displayed scale without a release animation', () => {
  expect(source).toContain('continuousNewsPinchScale');
  expect(source).not.toContain('withTiming');
  const finalize = source.slice(source.indexOf('.onFinalize'), source.indexOf('const panGesture'));
- expect(finalize).toContain('savedScale.value = scale.value');
+ expect(finalize).toContain('savedScale.set(scale.value)');
  expect(finalize).not.toMatch(/scale\.value\s*=/);
 });

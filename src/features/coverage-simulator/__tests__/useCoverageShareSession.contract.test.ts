@@ -1,11 +1,11 @@
 // @ts-nocheck
-const fs = require('fs');
-const path = require('path');
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 
-const {
+import {
   COVERAGE_SHARE_COPY,
   coverageShareSnapshotFingerprint,
-} = require('../coverageShareModel');
+} from '../coverageShareModel';
 
 describe('useCoverageShareSession direct copy contract', () => {
   it('exposes copyShareLink without clearing cached url on dialog open', () => {

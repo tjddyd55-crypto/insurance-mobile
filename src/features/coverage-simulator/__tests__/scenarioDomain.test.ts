@@ -13,8 +13,7 @@ import {
   isScenarioRecord,
   isSimulationRecord,
   renameScenario,
-} from '../scenarioEdits';
-import { duplicateScenario } from '../scenarioEdits';
+ duplicateScenario } from '../scenarioEdits';
 
 describe('coverage scenario domain', () => {
   it('treats seed scenarios as normal editable scenario records', () => {

@@ -14,7 +14,7 @@ describe('고객 수정 화면은 customerId 가 바뀌면 새로 초기화', ()
     expect(block).toMatch(/setForm\(cloneCustomerFormState\(EMPTY_CUSTOMER_FORM\)\)/);
     expect(block).toMatch(/setInitialized\(false\)/);
     expect(block).toMatch(/originalFormRef\.current = null/);
-    expect(block).toMatch(/originalSnapshotRef\.current = null/);
+    expect(block).toMatch(/setOriginalSnapshot\(null\)/);
     expect(block).toMatch(/scrollTo\(\{ y: 0, animated: false \}\)/);
     expect(block).toMatch(/\[customerId, mode\]/);
   });

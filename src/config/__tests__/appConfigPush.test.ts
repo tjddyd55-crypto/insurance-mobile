@@ -1,6 +1,6 @@
 // @ts-nocheck
-const fs = require('fs');
-const path = require('path');
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 describe('appConfigPush', () => {
   it('keeps ios bundle identifiers and android google services policy', () => {
