@@ -50,6 +50,7 @@ type ClaimDetailModalProps = {
   bundleKind: "pdf" | "zip" | null;
   onShareBundle: (kind: "pdf" | "zip") => void;
   onOpenCustomer: (customerId: number) => void;
+  onOpenClaim?: (detail: ClaimDetail) => void;
   actionError: string;
   actionNotice: string;
   statusNotice: string;
@@ -75,6 +76,7 @@ export function ClaimDetailModal({
   bundleKind,
   onShareBundle,
   onOpenCustomer,
+  onOpenClaim,
   actionError,
   actionNotice,
   statusNotice,
@@ -141,6 +143,9 @@ export function ClaimDetailModal({
                     <Badge label={status.label} tone={status.tone} />
                   ) : null}
                 </Inline>
+                {onOpenClaim && detail.customerId > 0 ? (
+                  <Button label="청구하기" size="sm" variant="primary" onPress={() => onOpenClaim(detail)} />
+                ) : null}
                 <Button
                   label="고객 상세 보기"
                   size="sm"

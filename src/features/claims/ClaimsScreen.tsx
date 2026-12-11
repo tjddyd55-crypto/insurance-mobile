@@ -528,6 +528,12 @@ export function ClaimsScreen({
           setSelectedId(null);
           router.push(`/customers/${id}`);
         }}
+        onOpenClaim={(record) => {
+          if (openEditor.isPending) return;
+          setSelectedId(null);
+          setCustomerId(record.customerId);
+          openEditor.mutate({ kind: "customer_app", customerId: record.customerId, requestId: record.id });
+        }}
         actionError={detailActionError}
         actionNotice={detailActionNotice}
         statusNotice={notice}
