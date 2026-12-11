@@ -94,7 +94,7 @@ test("renders one inline signature pad per person and opens the existing PDF vie
   const confirm = jest.spyOn(Alert, "alert").mockImplementation((_title, _body, buttons) => {
     buttons?.find(button => button.text === "동의 및 저장")?.onPress?.();
   });
-  fireEvent.press(ui.getByRole("button", { name: "저장", exact: true }));
+  fireEvent.press(ui.getByRole("button", { name: "저장" }));
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(
     "/api/insurance-claim/cases/12/requests/56/signatures",
     expect.objectContaining({ method: "POST", body: expect.any(FormData) }),
