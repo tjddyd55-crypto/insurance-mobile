@@ -122,7 +122,9 @@ export function DeviceContactsScreen() {
   return (
     <View style={styles.root}>
       <AppHeader
-        title="연락처"
+        title="휴대폰 연락처"
+        showMenu={false}
+        showBack
         rightAction={<Button label="새로고침" size="sm" variant="ghost" onPress={() => void refresh('manual')} />}
       />
       {token && visible.some((contact) => contact.matchState === 'unregistered') ? (
