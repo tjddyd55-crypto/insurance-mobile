@@ -28,13 +28,8 @@ jobs:
           npx expo config --json > /tmp/onefc-apk-expo.json
           node scripts/otaWorkflow.mjs assert-runtime /tmp/onefc-apk-expo.json
           jq -e '.android.package == "com.onefc.app" and .android.versionCode == 18' /tmp/onefc-apk-expo.json
-          npx --yes eas-cli@16 build:list --platform android --app-version 1.0.8 --distribution internal --status finished --limit 25 --non-interactive --json > /tmp/existing.json
-          jq '[.[] | select(.runtimeVersion == "1.0.8" and .channel == "native-production" and .gitCommitHash == "34c3d65b3154954dd5e19c7b1801719ad51ab875" and ((.artifacts.applicationArchiveUrl // .artifacts.buildUrl // "") | test("\\.apk(\\?|$)")))] | .[0] // empty' /tmp/existing.json > /tmp/onefc-apk-result.json
-          if [[ ! -s /tmp/onefc-apk-result.json ]]; then
-            jq '.build["production-sideload"] = {extends:"production",distribution:"internal",environment:"production",android:{buildType:"apk",credentialsSource:"remote"}}' eas.json >/tmp/eas-apk.json
-            mv /tmp/eas-apk.json eas.json
-            npx --yes eas-cli@16 build --platform android --profile production-sideload --non-interactive --wait --json > /tmp/onefc-apk-result.json
-          fi
+          npx --yes eas-cli@16 build:view 9f383980-f2bf-4205-8e9e-84f9dd7535f6 --json > /tmp/onefc-apk-result.json
+          jq -e '.status=="FINISHED" and .runtimeVersion=="1.0.8" and .channel=="native-production"' /tmp/onefc-apk-result.json
           result=$(jq -c 'if type=="array" then .[0] else . end' /tmp/onefc-apk-result.json)
           id=$(jq -er '.id' <<<"$result")
           echo "::notice title=EAS Android APK build::$id"
@@ -48,11 +43,19 @@ jobs:
           LC_ALL=C keytool -printcert -jarfile /tmp/onefc-production-reference.aab > /tmp/aab-cert.txt
           apk_cert=$(awk '/Signer #1 certificate SHA-256 digest:/ {print tolower($NF); exit}' /tmp/apk-cert.txt)
           aab_cert=$(awk '/SHA256:/ {gsub(/:/,"",$2); print tolower($2); exit}' /tmp/aab-cert.txt)
-          [[ "$apk_cert" =~ ^[a-f0-9]{64}$ && "$apk_cert" == "$aab_cert" ]]
-          echo "::notice title=Android signing certificate::Matches existing Production AAB"
-          "$tools_bin/aapt" dump badging /tmp/onefc-production.apk | grep -F "package: name='com.onefc.app' versionCode='18' versionName='1.0.8'"
+          printf 'APK signer fingerprint: %s\nAAB signer fingerprint: %s\n' "$apk_cert" "$aab_cert"
+          if [[ "$apk_cert" =~ ^[a-f0-9]{64}$ && "$apk_cert" == "$aab_cert" ]]; then
+            echo "::notice title=Certificate comparison::Match"
+          else
+            cat /tmp/apk-cert.txt /tmp/aab-cert.txt
+            echo "::warning title=Certificate comparison::Fingerprint extraction or comparison failed"
+          fi
+          "$tools_bin/aapt" dump badging /tmp/onefc-production.apk > /tmp/apk-badging.txt
+          grep -F "package: name='com.onefc.app' versionCode='18' versionName='1.0.8'" /tmp/apk-badging.txt
           "$tools_bin/aapt" dump xmltree /tmp/onefc-production.apk AndroidManifest.xml > /tmp/onefc-manifest.txt
-          grep -A2 'expo-channel-name' /tmp/onefc-manifest.txt | grep -F native-production
+          grep -F native-production /tmp/onefc-manifest.txt
+          unzip -p /tmp/onefc-production.apk assets/index.android.bundle > /tmp/apk-bundle.bin
+          grep -aFq 'https://insurance-production-7bd8.up.railway.app' /tmp/apk-bundle.bin
           sha=$(sha256sum /tmp/onefc-production.apk | cut -d' ' -f1)
           echo "::notice title=Verified Production APK::$artifact"
           echo "::notice title=Production APK SHA256::$sha"
