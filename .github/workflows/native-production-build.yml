@@ -32,6 +32,16 @@ jobs:
               'cli-failed': r'submit command failed',
           }
           import re
+          log = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', log)
+          for line in log.splitlines():
+              if not re.search(r'403|permission|forbidden|unauthorized|service account|submit command failed', line):
+                  continue
+              if re.search(r'token|secret|password|PRIVATE KEY|bearer', line, re.I):
+                  continue
+              line = re.sub(r'https?://\S+', '[url]', line)
+              line = re.sub(r'[\w.+-]+@[\w.-]+\.[a-z]+', '[account]', line)
+              line = re.sub(r'^\d{4}-\d{2}-\d{2}t\S+\s*', '', line)
+              print('::notice title=Play submission error::' + line.replace('%', '%25')[:320])
           findings = [name for name, pattern in patterns.items() if re.search(pattern, log)]
           print('::notice title=Play submission diagnostics::' + (', '.join(findings) or 'unclassified'))
           PY
