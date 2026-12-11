@@ -12,6 +12,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20.19.0
+      - run: npm ci
       - name: Read the existing Expo build
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -19,7 +20,7 @@ jobs:
           EXPO_PUBLIC_APP_ENV: production
         run: |
           set -euo pipefail
-          npx --yes eas-cli@16 build:list --platform android --build-profile production-sideload --limit 3 --non-interactive --json > /tmp/apks.json
-          jq -cr '.[] | {id,status,runtimeVersion,channel,buildProfile,appVersion,appBuildVersion,gitCommitHash}' /tmp/apks.json | while read -r row; do
+          npx --yes eas-cli@16 build:list --platform android --distribution internal --limit 15 --non-interactive --json > /tmp/apks.json
+          jq -cr '.[] | select(.buildProfile=="production-sideload") | {id,status,runtimeVersion,channel,buildProfile,appVersion,appBuildVersion,gitCommitHash}' /tmp/apks.json | while read -r row; do
             echo "::notice title=Production APK status::$row"
           done
