@@ -1,119 +1,48 @@
-name: Native production binaries
-
+name: ONE FC production APK
 on:
-  push:
-    branches:
-      - release/onefc-native-claim-108
   workflow_dispatch:
-    inputs:
-      lookup_only:
-        description: Resolve finished build UUIDs without submitting
-        type: boolean
-        default: true
-      android_build_id:
-        description: Verified Android EAS build UUID
-        required: false
-        type: string
-      ios_build_id:
-        description: Verified iOS EAS build UUID
-        required: false
-        type: string
-
-concurrency:
-  group: onefc-native-claim-108-binaries
-  cancel-in-progress: true
-
 permissions:
   contents: read
-  actions: read
-
 jobs:
-  build:
-    if: github.event_name == 'push'
+  apk:
+    if: github.ref_name == 'release/onefc-production-apk-108'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [android, ios]
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20.19.0
-          cache: npm
       - run: npm ci
-      - run: npm run typecheck && npm test -- --runInBand
-      - name: Build signed production candidate
+      - name: Find or build signed production APK
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          EAS_NO_VCS: '1'
-        run: npx --yes eas-cli@16 build --profile production --platform ${{ matrix.platform }} --non-interactive --wait
-
-
-  submit:
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && !inputs.lookup_only
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [android, ios]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20.19.0
-          cache: npm
-      - run: npm ci
-      - name: Submit verified binary to the existing store listing
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          EAS_NO_VCS: '1'
           APP_VARIANT: production
           EXPO_PUBLIC_APP_ENV: production
-          PLATFORM: ${{ matrix.platform }}
-          ANDROID_BUILD_ID: ${{ inputs.android_build_id }}
-          IOS_BUILD_ID: ${{ inputs.ios_build_id }}
+          OTA_RUNTIME: '1.0.8'
         run: |
-          if [[ "$PLATFORM" == android ]]; then build_id="$ANDROID_BUILD_ID"; else build_id="$IOS_BUILD_ID"; fi
-          if [[ ! "$build_id" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
-            echo 'Invalid EAS build ID' >&2
-            exit 1
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 34c3d65b3154954dd5e19c7b1801719ad51ab875
+          npx expo config --json > /tmp/onefc-apk-expo.json
+          node scripts/otaWorkflow.mjs assert-runtime /tmp/onefc-apk-expo.json
+          jq -e '.android.package == "com.onefc.app" and .android.versionCode == 18' /tmp/onefc-apk-expo.json
+          npx --yes eas-cli@16 build:list --platform android --app-version 1.0.8 --distribution internal --status finished --limit 25 --non-interactive --json > /tmp/existing.json
+          jq '[.[] | select(.runtimeVersion == "1.0.8" and .channel == "native-production" and .gitCommitHash == "34c3d65b3154954dd5e19c7b1801719ad51ab875" and ((.artifacts.applicationArchiveUrl // .artifacts.buildUrl // "") | test("\\.apk(\\?|$)")))] | .[0] // empty' /tmp/existing.json > /tmp/onefc-apk-result.json
+          if [[ ! -s /tmp/onefc-apk-result.json ]]; then
+            jq '.build["production-sideload"] = {extends:"production",distribution:"internal",environment:"production",android:{buildType:"apk",credentialsSource:"remote"}}' eas.json >/tmp/eas-apk.json
+            mv /tmp/eas-apk.json eas.json
+            npx --yes eas-cli@16 build --platform android --profile production-sideload --non-interactive --wait --json > /tmp/onefc-apk-result.json
           fi
-          npx --yes eas-cli@16 submit --profile production --platform "$PLATFORM" --id "$build_id" --non-interactive --wait
-
-  lookup:
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.lookup_only
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20.19.0
-          cache: npm
-      - run: npm ci
-      - name: Identify the binaries from the verified GitHub run
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          APP_VARIANT: production
-          EXPO_PUBLIC_APP_ENV: production
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/48090097320/jobs" > /tmp/claim-build-jobs.json
-          for platform in android ios; do
-            npx --yes eas-cli@16 build:list --platform "$platform" --app-version 1.0.8 --distribution store --build-profile production --status finished --non-interactive --json > "/tmp/claim-eas-$platform.json"
-            node - "$platform" <<'NODE'
-          const fs = require('node:fs');
-          const platform = process.argv[2];
-          const { jobs } = JSON.parse(fs.readFileSync('/tmp/claim-build-jobs.json', 'utf8'));
-          const job = jobs.find(item => item.name === `build (${platform})` && item.conclusion === 'success');
-          const step = job?.steps.find(item => item.name === 'Build signed production candidate');
-          const builds = JSON.parse(fs.readFileSync(`/tmp/claim-eas-${platform}.json`, 'utf8'));
-          const matching = builds.filter(build =>
-            Date.parse(build.createdAt) >= Date.parse(step?.started_at) &&
-            Date.parse(build.createdAt) <= Date.parse(step?.completed_at));
-          if (matching.length !== 1 || !/^[0-9a-f-]{36}$/i.test(matching[0].id)) {
-            throw new Error(`Could not uniquely identify the verified ${platform} build`);
-          }
-          console.log(`::notice title=${platform} verified build::${matching[0].id}`);
-          NODE
-          done
+          result=$(jq -c 'if type=="array" then .[0] else . end' /tmp/onefc-apk-result.json)
+          id=$(jq -er '.id' <<<"$result")
+          echo "::notice title=EAS Android APK build::$id"
+          artifact=$(jq -er '.artifacts.applicationArchiveUrl // .artifacts.buildUrl' <<<"$result")
+          curl -fLsS "$artifact" -o /tmp/onefc-production.apk
+          tools_bin=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
+          "$tools_bin/apksigner" verify /tmp/onefc-production.apk
+          "$tools_bin/aapt" dump badging /tmp/onefc-production.apk | grep -F "package: name='com.onefc.app' versionCode='18' versionName='1.0.8'"
+          "$tools_bin/aapt" dump xmltree /tmp/onefc-production.apk AndroidManifest.xml > /tmp/onefc-manifest.txt
+          grep -A2 'expo-channel-name' /tmp/onefc-manifest.txt | grep -F native-production
+          sha=$(sha256sum /tmp/onefc-production.apk | cut -d' ' -f1)
+          echo "::notice title=Verified Production APK::$artifact"
+          echo "::notice title=Production APK SHA256::$sha"
