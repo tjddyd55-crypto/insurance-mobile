@@ -1,47 +1,25 @@
-name: One-off store submission diagnostics
-
+name: Read production APK build status
 on:
   workflow_dispatch:
-
 permissions:
-  actions: read
   contents: read
-
 jobs:
-  diagnose:
+  lookup:
     if: github.ref_name == 'release/onefc-store-diagnostics-20261212'
     runs-on: ubuntu-latest
     steps:
-      - name: Classify the existing Play submission failure
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.19.0
+      - name: Read the existing Expo build
         env:
-          GH_TOKEN: ${{ github.token }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          APP_VARIANT: production
+          EXPO_PUBLIC_APP_ENV: production
         run: |
-          curl -fsSL --max-time 25 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/150253342931/logs" > /tmp/play-submit.log
-          python - <<'PY'
-          from pathlib import Path
-          log = Path('/tmp/play-submit.log').read_text(errors='replace').lower()
-          patterns = {
-              'missing-service-account': r'(google service account|service account key).{0,120}(not configured|not set|not found|missing|required|a path)|could not find google service account',
-              'noninteractive-credentials': r'configure.{0,80}(credentials|service account).{0,80}(non.interactive|interactively)|non.interactive.{0,80}(credentials|service account)',
-              'authorization': r'permission denied|caller does not have permission|insufficient permission|forbidden|unauthorized|403',
-              'version-conflict': r'version code.{0,70}(already been used|already exists|too low)',
-              'play-first-upload': r'(first|manual).{0,80}(upload|submission)|package not found',
-              'release-policy': r'draft app|review|changes.*not sent for review|production access',
-              'submission-queued': r'scheduled submission|submission id|see submission details',
-              'expo-credential': r'expo_token.{0,80}(missing|not set|not defined)|not logged in|authentication required',
-              'cli-failed': r'submit command failed',
-          }
-          import re
-          log = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', log)
-          for line in log.splitlines():
-              if not re.search(r'403|permission|forbidden|unauthorized|service account|submit command failed', line):
-                  continue
-              if re.search(r'token|secret|password|PRIVATE KEY|bearer', line, re.I):
-                  continue
-              line = re.sub(r'https?://\S+', '[url]', line)
-              line = re.sub(r'[\w.+-]+@[\w.-]+\.[a-z]+', '[account]', line)
-              line = re.sub(r'^\d{4}-\d{2}-\d{2}t\S+\s*', '', line)
-              print('::notice title=Play submission error::' + line.replace('%', '%25')[:320])
-          findings = [name for name, pattern in patterns.items() if re.search(pattern, log)]
-          print('::notice title=Play submission diagnostics::' + (', '.join(findings) or 'unclassified'))
-          PY
+          set -euo pipefail
+          npx --yes eas-cli@16 build:list --platform android --build-profile production-sideload --limit 3 --non-interactive --json > /tmp/apks.json
+          jq -cr '.[] | {id,status,runtimeVersion,channel,buildProfile,appVersion,appBuildVersion,gitCommitHash}' /tmp/apks.json | while read -r row; do
+            echo "::notice title=Production APK status::$row"
+          done
