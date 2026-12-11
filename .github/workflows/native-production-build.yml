@@ -10,6 +10,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 20.19.0
@@ -22,7 +24,7 @@ jobs:
           OTA_RUNTIME: '1.0.8'
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 34c3d65b3154954dd5e19c7b1801719ad51ab875
+          git diff --exit-code 34c3d65b3154954dd5e19c7b1801719ad51ab875 HEAD -- . ':!.github/workflows/native-production-build.yml'
           npx expo config --json > /tmp/onefc-apk-expo.json
           node scripts/otaWorkflow.mjs assert-runtime /tmp/onefc-apk-expo.json
           jq -e '.android.package == "com.onefc.app" and .android.versionCode == 18' /tmp/onefc-apk-expo.json
@@ -39,7 +41,15 @@ jobs:
           artifact=$(jq -er '.artifacts.applicationArchiveUrl // .artifacts.buildUrl' <<<"$result")
           curl -fLsS "$artifact" -o /tmp/onefc-production.apk
           tools_bin=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
-          "$tools_bin/apksigner" verify /tmp/onefc-production.apk
+          "$tools_bin/apksigner" verify --print-certs /tmp/onefc-production.apk > /tmp/apk-cert.txt
+          npx --yes eas-cli@16 build:view ff1c91b7-6e0a-410e-820d-3701d6d5cee5 --json > /tmp/reference-build.json
+          reference=$(jq -er '.artifacts.applicationArchiveUrl // .artifacts.buildUrl' /tmp/reference-build.json)
+          curl -fLsS "$reference" -o /tmp/onefc-production-reference.aab
+          LC_ALL=C keytool -printcert -jarfile /tmp/onefc-production-reference.aab > /tmp/aab-cert.txt
+          apk_cert=$(awk '/Signer #1 certificate SHA-256 digest:/ {print tolower($NF); exit}' /tmp/apk-cert.txt)
+          aab_cert=$(awk '/SHA256:/ {gsub(/:/,"",$2); print tolower($2); exit}' /tmp/aab-cert.txt)
+          [[ "$apk_cert" =~ ^[a-f0-9]{64}$ && "$apk_cert" == "$aab_cert" ]]
+          echo "::notice title=Android signing certificate::Matches existing Production AAB"
           "$tools_bin/aapt" dump badging /tmp/onefc-production.apk | grep -F "package: name='com.onefc.app' versionCode='18' versionName='1.0.8'"
           "$tools_bin/aapt" dump xmltree /tmp/onefc-production.apk AndroidManifest.xml > /tmp/onefc-manifest.txt
           grep -A2 'expo-channel-name' /tmp/onefc-manifest.txt | grep -F native-production
