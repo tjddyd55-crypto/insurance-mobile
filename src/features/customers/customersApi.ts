@@ -9,7 +9,7 @@ import {
   isCustomerBusinessInfoEmpty,
 } from './customerBusinessInfo';
 import { normalizeCustomer, normalizeCustomerListResponse } from './customerModel';
-import type { CustomerRecord, ListCustomersResult } from './types';
+import type { CustomerContractStatus, CustomerRecord, ListCustomersResult } from './types';
 
 export type SaveCustomerPayload = {
   name: string;
@@ -31,6 +31,7 @@ export type SaveCustomerPayload = {
   notes?: CustomerRecord['notes'];
   isFavorite?: boolean;
   smsOptOut?: boolean;
+  contractStatus?: CustomerContractStatus;
   inflowSource?: string | null;
   referrerName?: string | null;
   businessInfo?: CustomerBusinessInfo | null;
@@ -45,6 +46,7 @@ function requireToken(token: string | null): string {
 }
 
 export type ListCustomersOptions = {
+  contractStatus?: CustomerContractStatus;
   limit?: number;
   consultationStatus?: 'none' | 'has' | 'no_since';
   noConsultationSince?: string;
@@ -53,6 +55,7 @@ export type ListCustomersOptions = {
 };
 
 function appendListCustomersQuery(params: URLSearchParams, options: ListCustomersOptions) {
+  if (options.contractStatus) params.set('contractStatus', options.contractStatus);
   if (options.limit != null) {
     params.set('limit', String(options.limit));
   }

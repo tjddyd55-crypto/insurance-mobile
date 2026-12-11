@@ -61,6 +61,7 @@ export type CustomerFormState = {
   medicationHistoryNote: string;
   isFavorite: boolean;
   smsOptOut: boolean;
+  contractStatus?: SaveCustomerPayload['contractStatus'];
 };
 
 export type CustomerFormErrors = Partial<Record<keyof CustomerFormState, string>>;
@@ -176,6 +177,7 @@ export function customerToForm(customer: CustomerRecord): CustomerFormState {
     medicationHistoryNote: customer.notes.medicationHistoryNote,
     isFavorite: customer.isFavorite,
     smsOptOut: customer.smsOptOut,
+    contractStatus: customer.contractStatus,
   };
 }
 
@@ -281,6 +283,7 @@ export function customerBasicFormToPayload(
     },
     isFavorite: form.isFavorite,
     smsOptOut: form.smsOptOut,
+    contractStatus: form.contractStatus,
   };
 }
 
@@ -318,6 +321,7 @@ export function customerFormToPayload(
     },
     isFavorite: form.isFavorite,
     smsOptOut: form.smsOptOut,
+    contractStatus: form.contractStatus,
     businessInfo: isCustomerBusinessInfoEmpty(form.businessInfo) ? null : form.businessInfo,
   };
 }

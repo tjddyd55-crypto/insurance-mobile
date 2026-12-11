@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import * as Clipboard from "expo-clipboard";
+import * as Clipboard from "../clipboard/copyFeedback";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useAuth } from "../../auth/AuthProvider";

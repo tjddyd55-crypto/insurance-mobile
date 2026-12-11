@@ -1,3 +1,4 @@
+import { CustomerContractButtons } from './CustomerContractButtons';
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -52,6 +53,7 @@ export function CustomersScreen() {
   const theme = useAppTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const queryClient = useQueryClient();
+  const [contractStatus, setContractStatus] = useState<'CONTRACTED' | 'UNCONTRACTED'>('CONTRACTED');
   const [searchDraft, setSearchDraft] = useState('');
   // PC 와 같이 입력 즉시(180ms debounce, 비우면 즉시) 로컬 목록에서 이름+전화번호로 거른다. 서버 요청 없음.
   const search = useDebouncedSearch(searchDraft.trim());
@@ -72,8 +74,8 @@ export function CustomersScreen() {
     }
   }, [appliedFilters, filterOpen]);
   const listQueryOptions = useMemo(
-    () => buildCustomerListQueryOptions(appliedFilters),
-    [appliedFilters],
+    () => ({ ...buildCustomerListQueryOptions(appliedFilters), contractStatus }),
+    [appliedFilters, contractStatus],
   );
   const query = useQuery({
     queryKey: customerQueryKeys.list(listQueryOptions),
@@ -118,7 +120,7 @@ export function CustomersScreen() {
 
   return (
     <View style={styles.root}>
-      <AppHeader title="고객리스트" />
+      <AppHeader title="고객관리" />
       <Screen padded={false}>
         <FlatList
           data={customers}
@@ -139,12 +141,16 @@ export function CustomersScreen() {
           }
           ListHeaderComponent={
             <Stack gap="md" style={styles.listHeader}>
+              <CustomerContractButtons value={contractStatus} onChange={setContractStatus} />
+              {contractStatus === 'UNCONTRACTED' ? (
+                <Button label="휴대폰 연락처" size="sm" variant="secondary" onPress={() => router.push('/device-contacts')} />
+              ) : null}
               <Inline wrap gap="xs" style={styles.topActions} testID="customers-top-actions">
                 <Button
                   label="고객 등록"
                   size="sm"
                   variant="action"
-                  onPress={() => router.push('/customers/new')}
+                  onPress={() => router.push({ pathname: '/customers/new', params: { contractStatus } })}
                   style={styles.topActionButton}
                 />
                 <Button

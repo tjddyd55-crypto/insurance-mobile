@@ -35,12 +35,14 @@ function user(overrides: Partial<AuthUser> = {}): AuthUser {
   };
 }
 
-describe('SMS PC-only native policy', () => {
-  it('hides SMS from the native drawer menu', () => {
+describe('Native SMS role policy', () => {
+  it('exposes SMS to USER sessions through a dedicated section', () => {
     const labels = buildNativeMenuForSession(user(), capabilities).flatMap((section) =>
       section.children.map((child) => child.label),
     );
-    expect(labels).not.toContain('문자 발송');
+    expect(labels.filter((label) => label === '문자 발송')).toHaveLength(1);
+    const staffMenu = buildNativeMenuForSession(user({ role: 'GA_STAFF' }), capabilities);
+    expect(staffMenu.flatMap((section) => section.children).some((link) => link.nativePath === '/sms/settings')).toBe(false);
     expect(findMenuLinkByNativePath('/sms/settings')?.mode).toBe('PC_ONLY');
   });
 });

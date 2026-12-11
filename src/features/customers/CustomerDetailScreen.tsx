@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import * as Clipboard from "expo-clipboard";
+import * as Clipboard from "../clipboard/copyFeedback";
 import { useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -282,6 +282,7 @@ export function CustomerDetailScreen({ customerId }: CustomerDetailScreenProps) 
               defaultExpanded
             >
               <CustomerNameDetailRow name={customer.name} gender={customer.gender} />
+              <AppText variant="caption">{customer.contractStatus === 'UNCONTRACTED' ? '미계약고객' : '계약고객'}</AppText>
               <DetailRow
                 label="연락처"
                 value={formatCustomerDetailValue(

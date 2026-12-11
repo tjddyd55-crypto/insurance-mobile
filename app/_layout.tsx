@@ -1,3 +1,4 @@
+import { ClipboardFeedback } from '../src/features/clipboard/ClipboardFeedback';
 import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments } from 'expo-router';
 import { QueryClientProvider } from '@tanstack/react-query';
 import * as SplashScreen from 'expo-splash-screen';
@@ -100,6 +101,7 @@ export default function RootLayout() {
               </AppErrorBoundary>
             </AuthProvider>
           </QueryClientProvider>
+          <ClipboardFeedback />
         </DesignSystemProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

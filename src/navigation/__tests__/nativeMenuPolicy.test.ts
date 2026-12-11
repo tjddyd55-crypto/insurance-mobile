@@ -67,6 +67,7 @@ describe('native session menu policy', () => {
       '고객 상담',
       '소식지',
       '청구하기',
+      '문자 발송',
       '메모',
       '팀관리',
       '업무편의',
@@ -77,7 +78,7 @@ describe('native session menu policy', () => {
       '고객리스트', '고객 지도', '고객소식지',
       '내 바인더', '시뮬레이션',
       '원수사소식지', '손해사정사 소식지',
-      '청구관리', '메모',
+      '신규 청구', '청구내역', '고객앱 청구', '문자 발송', '메모',
       '팀원리스트', '팀 게시판', '팀 자료',
       '원수사 연락처', '보험사 계정관리', '설계사이트', '카드 수납',
       '내 저장공간', '내정보관리', '쿠폰 적용', '문의요청',
@@ -206,19 +207,19 @@ describe('native session menu policy', () => {
           policyActive: true,
         },
       }), capabilities);
-      expect(menu).toHaveLength(9);
-      // SMS is PC-only; paid/trial must retain the same mobile menu as FREE.
+      expect(menu).toHaveLength(10);
+      // Paid and trial users have the same mobile CRM menu.
       expect(labels(menu)).toEqual([
         '일정 관리', '오늘의 TA', '할일', '알림', '교육일정',
         '고객리스트', '고객 지도', '고객소식지',
         '내 바인더', '시뮬레이션',
         '원수사소식지', '손해사정사 소식지',
-        '청구관리', '메모',
+        '신규 청구', '청구내역', '고객앱 청구', '문자 발송', '메모',
         '팀원리스트', '팀 게시판', '팀 자료',
         '원수사 연락처', '보험사 계정관리', '설계사이트', '카드 수납',
         '내 저장공간', '내정보관리', '쿠폰 적용', '문의요청',
       ]);
-      expect(labels(menu)).not.toContain('문자 발송');
+      expect(labels(menu)).toContain('문자 발송');
     },
   );
 

@@ -16,14 +16,16 @@ export type CustomerPhoneIndex = {
  * 연락처 수만큼 고객을 다시 조회하지 않는다.
  */
 export async function loadCustomerPhoneIndex(token: string | null): Promise<CustomerPhoneIndex> {
-  const result = await listCustomers(token, { limit: DEVICE_CONTACT_CUSTOMER_INDEX_LIMIT });
-  const customers = result.customers.flatMap((customer) => customerPhoneRefs({
+  const results = await Promise.all((['CONTRACTED', 'UNCONTRACTED'] as const).map((contractStatus) =>
+    listCustomers(token, { limit: DEVICE_CONTACT_CUSTOMER_INDEX_LIMIT, contractStatus }),
+  ));
+  const customers = results.flatMap((result) => result.customers).flatMap((customer) => customerPhoneRefs({
     id: customer.id,
     name: customer.name,
     phone: customer.phone,
   }));
   return {
     customers,
-    truncated: result.total > result.customers.length,
+    truncated: results.some((result) => result.total > result.customers.length),
   };
 }

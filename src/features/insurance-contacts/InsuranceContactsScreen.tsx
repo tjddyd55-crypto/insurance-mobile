@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { FlatList, Image, Linking, RefreshControl, StyleSheet, View } from 'react-native';
 import { decodeGeneralRequest, hasGeneralRequest } from './generalRequestFields';
-import * as Clipboard from 'expo-clipboard';
+import * as Clipboard from '../clipboard/copyFeedback';
 import { useQuery } from '@tanstack/react-query';
 
 import { useAuth } from '../../auth/AuthProvider';

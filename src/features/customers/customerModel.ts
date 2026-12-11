@@ -103,6 +103,7 @@ export function normalizeCustomer(value: unknown, context = '고객 데이터'):
     overdueFollowUp: row.overdueFollowUp === true,
     todayFollowUp: row.todayFollowUp === true,
     isFavorite: row.isFavorite === true || row.is_favorite === true,
+    contractStatus: row.contractStatus === 'UNCONTRACTED' ? 'UNCONTRACTED' : 'CONTRACTED',
     smsOptOut: row.smsOptOut === true || row.sms_opt_out === true,
     businessInfo: normalizeCustomerBusinessInfo(row.businessInfo ?? row.business_info),
     fireInsuranceLocations: normalizeFireInsuranceLocations(

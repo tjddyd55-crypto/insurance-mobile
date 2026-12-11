@@ -23,6 +23,8 @@ export type CustomerFireInsuranceLocation = {
   sortOrder?: number;
 };
 
+export type CustomerContractStatus = "CONTRACTED" | "UNCONTRACTED";
+
 export type CustomerRecord = {
   id: number;
   userId: string;
@@ -65,6 +67,7 @@ export type CustomerRecord = {
   todayFollowUp?: boolean;
   isFavorite: boolean;
   smsOptOut: boolean;
+  contractStatus?: CustomerContractStatus;
   businessInfo?: CustomerBusinessInfo | null;
   fireInsuranceLocations?: CustomerFireInsuranceLocation[];
   createdAt: string;
