@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { Alert, Share } from "react-native";
+import * as DocumentPicker from "expo-document-picker";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { apiRequest } from "../../../api/client";
@@ -13,8 +15,18 @@ jest.mock("../../../api/client", () => ({
   resolveApiUrl: (path: string) => `https://example.test${path}`,
 }));
 jest.mock("../../../components/NewsDetailImageViewerModal", () => ({ NewsDetailImageViewerModal: () => null }));
-jest.mock("expo-file-system", () => ({ File: class { exists = false; }, Paths: { cache: "file:///cache" } }));
+jest.mock("expo-file-system", () => ({
+  File: class {
+    exists = false;
+    uri = "file:///cache/test-signature.png";
+    create() { this.exists = true; }
+    write() {}
+    delete() { this.exists = false; }
+  },
+  Paths: { cache: "file:///cache" },
+}));
 jest.mock("expo-image-picker", () => ({}));
+jest.mock("expo-document-picker", () => ({ getDocumentAsync: jest.fn() }));
 jest.mock("react-native-pdf", () => ({
   __esModule: true,
   default: ({ onLoadComplete }: { onLoadComplete: () => void }) => {
@@ -23,9 +35,9 @@ jest.mock("react-native-pdf", () => ({
   },
 }));
 jest.mock("../ClaimSignaturePad", () => ({
-  ClaimSignaturePad: ({ onChange }: { onChange: (png: string) => void }) => {
+  ClaimSignaturePad: ({ onChange, disabled }: { onChange: (png: string) => void; disabled: boolean }) => {
     const { Pressable, Text } = jest.requireActual("react-native");
-    return <Pressable onPress={() => onChange("synthetic-png")}><Text>대면 서명 입력 영역</Text></Pressable>;
+    return <Pressable accessibilityRole="button" disabled={disabled} onPress={() => onChange("synthetic-png")}><Text>대면 서명 입력 영역</Text></Pressable>;
   },
 }));
 jest.mock("../../files/remoteFileSharing", () => ({ downloadRemoteFile: jest.fn() }));
@@ -45,6 +57,7 @@ test("renders one inline signature pad per person and opens the existing PDF vie
       requestId: 56, documentRevision: "v1", documentsReady: true,
       requiredSigners: [{ role: "insured", label: "피보험자", personName: person.name, personKey: "person1", state: "missing" }],
     }] } as never;
+    if (path.endsWith("/signatures")) return { ok: true } as never;
     if (path.endsWith("/availability")) return { companies: [] } as never;
     if (path.endsWith("/app-requests")) return { requests: [] } as never;
     return { case: record } as never;
@@ -67,7 +80,9 @@ test("renders one inline signature pad per person and opens the existing PDF vie
   );
   await ui.findByText("청구 정보를 저장했습니다.");
   await waitFor(() => expect(ui.getByRole("button", { name: "비대면서명" })).toBeEnabled());
-  fireEvent.press(await ui.findByText("대면 서명 입력 영역"));
+  fireEvent.press(ui.getByRole("button", { name: "대면서명" }));
+  await waitFor(() => expect(ui.getByRole("button", { name: "대면 서명 입력 영역" })).toBeEnabled());
+  fireEvent.press(ui.getByRole("button", { name: "대면 서명 입력 영역" }));
   expect(ui.getAllByText("대면 서명 입력 영역")).toHaveLength(1);
   expect(await ui.findByText("테스트 보험사 동의서")).toBeTruthy();
   fireEvent.press(await ui.findByText("테스트 보험사 청구서"));
@@ -75,6 +90,90 @@ test("renders one inline signature pad per person and opens the existing PDF vie
   expect(downloadRemoteFile).toHaveBeenCalledWith(expect.objectContaining({
     url: "https://example.test/api/insurance-claim/cases/12/requests/56/preview/claim",
   }));
+  fireEvent.press(ui.getByRole("button", { name: "닫기" }));
+  const confirm = jest.spyOn(Alert, "alert").mockImplementation((_title, _body, buttons) => {
+    buttons?.find(button => button.text === "동의 및 저장")?.onPress?.();
+  });
+  fireEvent.press(ui.getByRole("button", { name: "저장" }));
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(
+    "/api/insurance-claim/cases/12/requests/56/signatures",
+    expect.objectContaining({ method: "POST", body: expect.any(FormData) }),
+  ));
+  confirm.mockRestore();
+  ui.unmount();
+  queryClient.clear();
+});
+
+test("opens a fresh draft for attachments and reuses it for signing and PDF generation", async () => {
+  const person = { name: "합성 고객", ssn: "", phone: "" };
+  const record: ClaimCase = {
+    id: 0, customerId: 34, attachments: [], requests: [],
+    commonData: {
+      insured: person, contractor: person, beneficiary: person,
+      contractorMode: "same", beneficiaryMode: "insured", claimData: {}, paymentData: {},
+    },
+  };
+  const created = { ...record, id: 12 };
+  const request = { id: 56, companyName: "테스트 보험사", generated: false, insuranceCompanyId: 78 };
+  let selected = false;
+  let attached = false;
+  const api = jest.mocked(apiRequest);
+  api.mockClear();
+  api.mockImplementation(async (path, options) => {
+    if (path.endsWith("/availability")) return { companies: [
+      { id: 78, companyName: "테스트 보험사", companyType: "life", ready: true, reason: "" },
+      { id: 90, companyName: "미설정 보험사", companyType: "life", ready: false, reason: "동의서 양식 없음" },
+    ] } as never;
+    if (path.endsWith("/app-requests")) return { requests: [] } as never;
+    if (path === "/api/insurance-claim/cases" && options?.method === "POST") return { case: created } as never;
+    if (path === "/api/insurance-claim/cases/12/companies") selected = true;
+    if (path === "/api/insurance-claim/cases/12/signature-status") return { requests: selected ? [{
+      requestId: 56, documentRevision: "v1", documentsReady: true,
+      requiredSigners: [{ role: "insured", personName: person.name, personKey: "person1", state: "missing" }],
+    }] : [] } as never;
+    if (path === "/api/insurance-claim/cases/12/sign-links") return { url: "https://example.test/claim-sign/test-link" } as never;
+    if (path === "/api/insurance-claim/cases/12/attachments") attached = true;
+    if (path === "/api/insurance-claim/cases/12/generate") {
+      return { case: { ...created, requests: [{ ...request, generated: true }] } } as never;
+    }
+    if (path.startsWith("/api/insurance-claim/cases/12")) return { case: {
+      ...created, requests: selected ? [request] : [],
+      attachments: attached ? [{ id: "test-file", fileName: "test.pdf", contentType: "application/pdf" }] : [],
+    } } as never;
+    throw new Error(`Unexpected API request: ${path}`);
+  });
+  jest.mocked(DocumentPicker.getDocumentAsync)
+    .mockResolvedValueOnce({ canceled: true, assets: null })
+    .mockResolvedValueOnce({ canceled: false, assets: [{ uri: "file:///cache/test.pdf", name: "test.pdf", mimeType: "application/pdf", lastModified: 0 }] });
+  const share = jest.spyOn(Share, "share").mockResolvedValue({ action: Share.sharedAction });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
+  const ui = render(
+    <SafeAreaProvider initialMetrics={{
+      frame: { x: 0, y: 0, width: 360, height: 800 },
+      insets: { left: 0, right: 0, top: 0, bottom: 0 },
+    }}><DesignSystemProvider><QueryClientProvider client={queryClient}>
+      <ClaimCaseEditor record={record} token="synthetic-token" onClose={jest.fn()} />
+    </QueryClientProvider></DesignSystemProvider></SafeAreaProvider>,
+  );
+  expect(await ui.findByRole("button", { name: "미설정 보험사" })).toBeDisabled();
+  const attachment = ui.getByRole("button", { name: "사진·PDF 선택" });
+  expect(attachment).toBeEnabled();
+  fireEvent.press(attachment);
+  await waitFor(() => expect(attachment).toBeEnabled());
+  expect(api).not.toHaveBeenCalledWith("/api/insurance-claim/cases", expect.objectContaining({ method: "POST" }));
+  fireEvent.press(ui.getByRole("button", { name: "테스트 보험사" }));
+  fireEvent.press(ui.getByRole("button", { name: "비대면서명" }));
+  await waitFor(() => expect(share).toHaveBeenCalledWith({ message: "https://example.test/claim-sign/test-link" }));
+  await waitFor(() => expect(attachment).toBeEnabled());
+  fireEvent.press(attachment);
+  expect(await ui.findByText("test.pdf")).toBeTruthy();
+  await waitFor(() => expect(ui.getByRole("button", { name: "PDF 생성" })).toBeEnabled());
+  fireEvent.press(ui.getByRole("button", { name: "PDF 생성" }));
+  expect(await ui.findByRole("button", { name: "첨부 포함 전체 저장" })).toBeTruthy();
+  expect(api.mock.calls.filter(([path]) => path === "/api/insurance-claim/cases")).toHaveLength(1);
+  expect(api).toHaveBeenCalledWith("/api/insurance-claim/cases/12/attachments", expect.objectContaining({ method: "POST" }));
+  expect(api).toHaveBeenCalledWith("/api/insurance-claim/cases/12/generate", expect.objectContaining({ method: "POST" }));
+  share.mockRestore();
   ui.unmount();
   queryClient.clear();
 });

@@ -57,19 +57,12 @@ describe('device contact boundaries', () => {
     expect(read('src/features/device-contacts/deviceContactSession.ts')).not.toContain('expo-contacts');
   });
 
-  it('hides the contacts menu and shows a closed notice instead of the list', () => {
+  it('routes the customer-list contact action to the permission-aware screen', () => {
     expect(resolveFeatureKeyFromPath('/device-contacts')).toBe(FEATURE_KEYS.CUSTOMERS);
-    const menu = read('src/navigation/menuConfig.ts');
-    expect(menu).toContain('deviceContacts: false');
-    expect(menu).toContain('USER_MENU_FEATURE_FLAGS.deviceContacts');
-    const start = menu.indexOf("id: 'device-contacts'");
-    const block = menu.slice(start, start + 400);
-    expect(block).toContain("label: '연락처'");
-    expect(block).not.toContain('badge:');
+    const customers = read('src/features/customers/CustomersScreen.tsx');
+    expect(customers).toContain("router.push('/device-contacts')");
     const route = read('app/(app)/device-contacts/index.tsx');
-    expect(route).toContain('USER_MENU_FEATURE_FLAGS.deviceContacts');
-    expect(route).toContain('연락처 화면은 준비 중입니다.');
-    expect(route).toContain('showBack');
+    expect(route).not.toContain('연락처 화면은 준비 중입니다.');
     expect(route).toContain('<DeviceContactsScreen />');
     expect(route).not.toContain('return null');
     expect(route).not.toContain('requestPermissionsAsync');
