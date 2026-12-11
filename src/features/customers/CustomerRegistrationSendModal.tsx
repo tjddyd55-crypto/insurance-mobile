@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Keyboard, StyleSheet } from 'react-native';
-import * as Clipboard from 'expo-clipboard';
+import * as Clipboard from '../clipboard/copyFeedback';
 
 import { ApiError } from '../../api/client';
 import { ModalCloseButton } from '../../components/ModalCloseButton';

@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { Platform, Share } from 'react-native';
-import * as Clipboard from 'expo-clipboard';
+import * as Clipboard from '../clipboard/copyFeedback';
 
 import {
   createCoverageSimulationShare,

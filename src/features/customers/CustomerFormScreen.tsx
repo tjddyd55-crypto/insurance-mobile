@@ -1,3 +1,4 @@
+import { CustomerContractButtons } from './CustomerContractButtons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler,
@@ -90,11 +91,20 @@ type CustomerFormScreenProps =
 export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps) {
   const { token } = useAuth();
   const router = useRouter();
-  const { source: entrySource } = useLocalSearchParams<{ source?: string | string[] }>();
+  const params = useLocalSearchParams<{ source?: string; contractStatus?: string; name?: string; phone?: string }>();
+  const entrySource = params.source;
+  const [initialForm] = useState(() => {
+    const base = cloneCustomerFormState(EMPTY_CUSTOMER_FORM);
+    if (mode !== 'create') return base;
+    if (entrySource === 'contact') {
+      return { ...base, name: params.name ?? '', phone: params.phone ?? '', smsOptOut: true, contractStatus: 'UNCONTRACTED' as const };
+    }
+    return { ...base, contractStatus: params.contractStatus === 'UNCONTRACTED' ? 'UNCONTRACTED' as const : 'CONTRACTED' as const };
+  });
   const queryClient = useQueryClient();
   const theme = useAppTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const [form, setForm] = useState<CustomerFormState>(() => cloneCustomerFormState(EMPTY_CUSTOMER_FORM));
+  const [form, setForm] = useState<CustomerFormState>(() => cloneCustomerFormState(initialForm));
   const [errors, setErrors] = useState<CustomerFormErrors>({});
   const [initialized, setInitialized] = useState(mode === 'create');
   const [discardOpen, setDiscardOpen] = useState(false);
@@ -133,10 +143,10 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
   );
   /** Immutable original snapshot for this edit session (string). */
   const originalSnapshotRef = useRef<string | null>(
-    mode === 'create' ? createCustomerFormSnapshot(EMPTY_CUSTOMER_FORM) : null,
+    mode === 'create' ? createCustomerFormSnapshot(initialForm) : null,
   );
   const originalFormRef = useRef<CustomerFormState | null>(
-    mode === 'create' ? cloneCustomerFormState(EMPTY_CUSTOMER_FORM) : null,
+    mode === 'create' ? cloneCustomerFormState(initialForm) : null,
   );
   const hydrateEpochRef = useRef(0);
 
@@ -470,6 +480,8 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
                 placeholder={getInflowSourceDetailFieldMeta(form.inflowSource)?.placeholder}
               />
             ) : null}
+            <CustomerContractButtons value={form.contractStatus ?? "CONTRACTED"}
+              onChange={(value) => updateField("contractStatus", value)} />
             {renderDriverChoice()}
             <Inline align="center" justify="space-between" style={styles.toggleRow}>
               <AppText variant="label">중요 고객</AppText>

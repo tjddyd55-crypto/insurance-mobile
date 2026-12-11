@@ -22,11 +22,15 @@ export type ClaimCase = {
 export type Company = { id: number; companyName: string; companyType: string; ready: boolean; reason: string };
 
 export type ClaimEntry =
+  | { kind: "legacy_reclaim"; requestId: number }
   | { kind: "new"; customerId: number }
   | { kind: "resume" | "reclaim"; caseId: number }
   | { kind: "customer_app"; customerId: number; requestId: number };
 
 export async function openClaimEntry(token: string, entry: ClaimEntry) {
+  if (entry.kind === "legacy_reclaim") {
+    return apiRequest<{ case: ClaimCase }>(`/api/insurance-claim/requests/${entry.requestId}/reclaim-as-case`, { token, method: "POST" });
+  }
   if (entry.kind === "resume" || entry.kind === "reclaim") {
     const path = `/api/insurance-claim/cases/${entry.caseId}`;
     return apiRequest<{ case: ClaimCase }>(entry.kind === "reclaim" ? `${path}/reclaim` : path, {

@@ -1,3 +1,5 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { DeviceContactImportModal } from './DeviceContactImportModal';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { FlatList, Linking, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -50,6 +52,8 @@ const MATCH_LABEL = {
 export function DeviceContactsScreen() {
   const { token, user } = useAuth();
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const [importCandidates, setImportCandidates] = useState<DeviceContactRecord[] | null>(null);
   const theme = useAppTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const snapshot = useSyncExternalStore(
@@ -112,7 +116,7 @@ export function DeviceContactsScreen() {
     }
     const params = buildContactRegistrationParams(fresh);
     setSelectedId(null);
-    router.push({ pathname: '/customers/new', params });
+    router.push({ pathname: '/customers/new', params: { name: params.name, phone: params.phone, source: params.source } });
   };
 
   return (
@@ -121,6 +125,16 @@ export function DeviceContactsScreen() {
         title="연락처"
         rightAction={<Button label="새로고침" size="sm" variant="ghost" onPress={() => void refresh('manual')} />}
       />
+      {token && visible.some((contact) => contact.matchState === 'unregistered') ? (
+        <Button label="연락처 가져오기" onPress={() => setImportCandidates(visible.filter(
+          (contact) => contact.matchState === 'unregistered' && Boolean(contact.displayName.trim() && contact.normalizedPhones[0]),
+        ))} />
+      ) : null}
+      {token && importCandidates ? <DeviceContactImportModal contacts={importCandidates} token={token}
+        onClose={() => setImportCandidates(null)} onImported={() => {
+          void queryClient.invalidateQueries({ queryKey: ['customers'] });
+          void refresh('manual');
+        }} /> : null}
       <Screen padded={false}>
         <ContactsBody
           phase={phase}

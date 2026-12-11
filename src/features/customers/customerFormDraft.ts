@@ -20,6 +20,7 @@ const CUSTOMER_BASIC_FORM_COMPARE_KEYS: (keyof CustomerFormState)[] = [
   'medicationHistoryNote',
   'isFavorite',
   'smsOptOut',
+  'contractStatus',
 ];
 
 /** Deep-clone form state so draft never shares refs with React Query cache. */

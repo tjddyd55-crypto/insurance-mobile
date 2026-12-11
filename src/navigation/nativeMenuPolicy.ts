@@ -52,6 +52,7 @@ function reorganizeUserSections(sections: NativeMenuSection[]): NativeMenuSectio
   const tasks = find('tasks-alerts')
   const customers = find('customers')
   const convenience = find('convenience')
+  const sms = child('convenience', 'sms-settings')
   const memo = child('tasks-alerts', 'memo')
   const claim = child('customers', 'claim-requests')
   const payment = child('customers', 'premium-payments')
@@ -59,7 +60,12 @@ function reorganizeUserSections(sections: NativeMenuSection[]): NativeMenuSectio
   const result: NativeMenuSection[] = []
   for (const section of sections) {
     if (section.id === 'applications') {
-      if (claim) result.push({ type: 'section', id: 'claims', label: '청구하기', roles: ['USER'], children: [claim] })
+      if (claim) result.push({ type: 'section', id: 'claims', label: '청구하기', roles: ['USER'], children: [
+        { ...claim, id: 'claim-new', label: '신규 청구', nativePath: '/claim-requests/new' },
+        { ...claim, id: 'claim-history', label: '청구내역', nativePath: '/claim-requests/history' },
+        { ...claim, label: '고객앱 청구' },
+      ] })
+      if (sms) result.push({ type: 'section', id: 'sms', label: '문자 발송', roles: ['USER'], children: [{ ...sms, mode: 'NATIVE' }] })
       if (memo) result.push({ type: 'section', id: 'memo', label: '메모', roles: ['USER'], children: [memo] })
       continue
     }
@@ -72,7 +78,7 @@ function reorganizeUserSections(sections: NativeMenuSection[]): NativeMenuSectio
       result.push({ ...section, children: section.children.filter(c => c.id !== 'claim-requests' && c.id !== 'premium-payments') })
     } else if (section === convenience) {
       result.push({ ...section, children: [
-        ...section.children.filter(c => c.id !== 'education-schedule').map(c => c.id === 'account-credentials' ? { ...c, label: '보험사 계정관리' } : c),
+        ...section.children.filter(c => c.id !== 'education-schedule' && c.id !== 'sms-settings').map(c => c.id === 'account-credentials' ? { ...c, label: '보험사 계정관리' } : c),
         ...present([payment]),
       ] })
     } else {

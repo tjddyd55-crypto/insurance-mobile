@@ -1,3 +1,4 @@
+import { AgentClaimHistory } from "./AgentClaimHistory";
 import { useEffect, useMemo, useState } from "react";
 import {
   FlatList,
@@ -7,7 +8,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import * as Clipboard from "expo-clipboard";
+import * as Clipboard from "../clipboard/copyFeedback";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useAuth } from "../../auth/AuthProvider";
@@ -63,9 +64,11 @@ import { ClaimSummaryCards } from "./ClaimSummaryCards";
 import { CustomerClaimConnectionCard } from "./CustomerClaimConnectionCard";
 
 export function ClaimsScreen({
+  mode = "inbox",
   initialCustomerId = null,
   initialClaimId = null,
 }: {
+  mode?: "new" | "history" | "inbox";
   initialCustomerId?: number | null;
   initialClaimId?: number | null;
 }) {
@@ -124,12 +127,12 @@ export function ClaimsScreen({
   const claims = useQuery({
     queryKey: listKey,
     queryFn: () => listClaims(token, { customerId, status }),
-    enabled: Boolean(token),
+    enabled: Boolean(token && mode === "inbox"),
   });
   const summaryClaims = useQuery({
     queryKey: summaryKey,
     queryFn: () => listClaims(token, { customerId }),
-    enabled: Boolean(token),
+    enabled: Boolean(token && mode === "inbox"),
   });
   const statusSummary = useMemo(
     () => summarizeClaimRows(summaryClaims.data?.rows ?? []),
@@ -284,28 +287,46 @@ export function ClaimsScreen({
       {editor && token ? (
         <ClaimCaseEditor key={editor.id} record={editor} token={token} customerSummary={customer?.id === editor.customerId ? customer : undefined} onClose={() => {
           setEditor(null);
-          void client.invalidateQueries({ queryKey: ["insurance-claim-cases", customerId] });
+          void client.invalidateQueries({ queryKey: ["insurance-claim-cases"] });
         }} onHistory={() => {
           setEditor(null);
           setCustomerId(editor.customerId);
-          void client.invalidateQueries({ queryKey: ["insurance-claim-cases", editor.customerId] });
+          void client.invalidateQueries({ queryKey: ["insurance-claim-cases"] });
         }} />
       ) : null}
       <AppHeader
-        title="청구관리"
+        title={mode === "new" ? "신규 청구" : mode === "history" ? "청구내역" : "고객앱 청구"}
         showMenu={!initialCustomerId}
         showBack={Boolean(initialCustomerId)}
         onBackPress={initialCustomerId ? onCustomerBack : undefined}
       />
       <Screen padded={false}>
         <FlatList
-          data={claims.data?.rows ?? []}
+          data={mode === "inbox" ? claims.data?.rows ?? [] : []}
           keyExtractor={(item) => String(item.id)}
           contentContainerStyle={styles.content}
-          refreshing={claims.isRefetching}
-          onRefresh={() => void claims.refetch()}
+          refreshing={mode === "inbox" && claims.isRefetching}
+          onRefresh={mode === "inbox" ? () => void claims.refetch() : undefined}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
-          ListHeaderComponent={
+          ListHeaderComponent={mode !== "inbox" ? (
+            <Stack gap="md" style={styles.listHeader}>
+              <Button label={customer?.name ?? "고객 선택"} loading={openEditor.isPending}
+                onPress={() => {
+                  setSearch("");
+                  setSubmittedSearch("");
+                  setNewClaimPicker(mode === "new");
+                  setPicker(true);
+                }} />
+              {openEditor.isError ? <AppText color="textSecondary">청구를 열 수 없습니다.</AppText> : null}
+              {mode === "history" && !customerId && token ? (
+                <AgentClaimHistory token={token} onOpen={(entry) => openEditor.mutate(entry)} busy={openEditor.isPending} />
+              ) : null}
+              {mode === "history" && customerId && token ? (
+                <CustomerClaimCaseHistory customerId={customerId} token={token}
+                  onOpen={(entry) => openEditor.mutate(entry)} busy={openEditor.isPending} />
+              ) : null}
+            </Stack>
+          ) : (
             <Stack gap="md" style={styles.listHeader}>
               <Inline justify="space-between" align="flex-start">
                 <View style={styles.grow}>
@@ -437,9 +458,9 @@ export function ClaimsScreen({
                 ) : null}
               </Inline>
             </Stack>
-          }
+          )}
           ListEmptyComponent={
-            claims.isLoading ? (
+            mode !== "inbox" ? null : claims.isLoading ? (
               <LoadingState compact message="청구 요청을 불러오는 중…" />
             ) : !claims.isError ? (
               <EmptyState
@@ -506,6 +527,12 @@ export function ClaimsScreen({
         onOpenCustomer={(id) => {
           setSelectedId(null);
           router.push(`/customers/${id}`);
+        }}
+        onOpenClaim={(record) => {
+          if (openEditor.isPending) return;
+          setSelectedId(null);
+          setCustomerId(record.customerId);
+          openEditor.mutate({ kind: "customer_app", customerId: record.customerId, requestId: record.id });
         }}
         actionError={detailActionError}
         actionNotice={detailActionNotice}
