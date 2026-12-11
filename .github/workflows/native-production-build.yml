@@ -1,61 +1,25 @@
-name: ONE FC production APK
+name: Inspect the installed Production APK candidate
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  apk:
+  verify:
     if: github.ref_name == 'release/onefc-production-apk-108'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20.19.0
-      - run: npm ci
-      - name: Find or build signed production APK
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          APP_VARIANT: production
-          EXPO_PUBLIC_APP_ENV: production
-          OTA_RUNTIME: '1.0.8'
+      - name: Inspect permissions and bundled native modules
         run: |
           set -euo pipefail
-          git diff --exit-code 34c3d65b3154954dd5e19c7b1801719ad51ab875 HEAD -- . ':!.github/workflows/native-production-build.yml'
-          npx expo config --json > /tmp/onefc-apk-expo.json
-          node scripts/otaWorkflow.mjs assert-runtime /tmp/onefc-apk-expo.json
-          jq -e '.android.package == "com.onefc.app" and .android.versionCode == 18' /tmp/onefc-apk-expo.json
-          npx --yes eas-cli@16 build:view 9f383980-f2bf-4205-8e9e-84f9dd7535f6 --json > /tmp/onefc-apk-result.json
-          jq -e '.status=="FINISHED" and .runtimeVersion=="1.0.8" and .channel=="native-production"' /tmp/onefc-apk-result.json
-          result=$(jq -c 'if type=="array" then .[0] else . end' /tmp/onefc-apk-result.json)
-          id=$(jq -er '.id' <<<"$result")
-          echo "::notice title=EAS Android APK build::$id"
-          artifact=$(jq -er '.artifacts.applicationArchiveUrl // .artifacts.buildUrl' <<<"$result")
-          curl -fLsS "$artifact" -o /tmp/onefc-production.apk
+          curl -fLsS https://expo.dev/artifacts/eas/WdwIUyWNd1CfOqcFkhWGby2s706c7A_a7Veuf2U1u2k.apk -o /tmp/onefc.apk
+          printf '%s  %s\n' 4f0a95b84efe01e9d623c18633f3fb17f031dc46c14580bba4c713b1edd750ec /tmp/onefc.apk | sha256sum -c
           tools_bin=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
-          "$tools_bin/apksigner" verify --print-certs /tmp/onefc-production.apk > /tmp/apk-cert.txt
-          npx --yes eas-cli@16 build:view ff1c91b7-6e0a-410e-820d-3701d6d5cee5 --json > /tmp/reference-build.json
-          reference=$(jq -er '.artifacts.applicationArchiveUrl // .artifacts.buildUrl' /tmp/reference-build.json)
-          curl -fLsS "$reference" -o /tmp/onefc-production-reference.aab
-          LC_ALL=C keytool -printcert -jarfile /tmp/onefc-production-reference.aab > /tmp/aab-cert.txt
-          apk_cert=$(awk '/Signer #1 certificate SHA-256 digest:/ {print tolower($NF); exit}' /tmp/apk-cert.txt)
-          aab_cert=$(awk '/SHA256:/ {gsub(/:/,"",$2); print tolower($2); exit}' /tmp/aab-cert.txt)
-          printf 'APK signer fingerprint: %s\nAAB signer fingerprint: %s\n' "$apk_cert" "$aab_cert"
-          if [[ "$apk_cert" =~ ^[a-f0-9]{64}$ && "$apk_cert" == "$aab_cert" ]]; then
-            echo "::notice title=Certificate comparison::Match"
-          else
-            cat /tmp/apk-cert.txt /tmp/aab-cert.txt
-            echo "::warning title=Certificate comparison::Fingerprint extraction or comparison failed"
-          fi
-          "$tools_bin/aapt" dump badging /tmp/onefc-production.apk > /tmp/apk-badging.txt
-          grep -F "package: name='com.onefc.app' versionCode='18' versionName='1.0.8'" /tmp/apk-badging.txt
-          "$tools_bin/aapt" dump xmltree /tmp/onefc-production.apk AndroidManifest.xml > /tmp/onefc-manifest.txt
-          grep -F native-production /tmp/onefc-manifest.txt
-          unzip -p /tmp/onefc-production.apk assets/index.android.bundle > /tmp/apk-bundle.bin
-          grep -aFq 'https://insurance-production-7bd8.up.railway.app' /tmp/apk-bundle.bin
-          sha=$(sha256sum /tmp/onefc-production.apk | cut -d' ' -f1)
-          echo "::notice title=Verified Production APK::$artifact"
-          echo "::notice title=Production APK SHA256::$sha"
+          "$tools_bin/aapt" dump permissions /tmp/onefc.apk > /tmp/onefc-permissions.txt
+          grep -F "android.permission.READ_CONTACTS" /tmp/onefc-permissions.txt
+          if grep -Fq "android.permission.WRITE_CONTACTS" /tmp/onefc-permissions.txt; then exit 1; fi
+          mkdir /tmp/onefc-dex
+          unzip -q /tmp/onefc.apk 'classes*.dex' -d /tmp/onefc-dex
+          for needle in 'expo/modules/contacts/next/ContactsNextModule' 'expo/modules/imagepicker/ImagePickerModule' 'expo/modules/documentpicker/DocumentPickerModule' 'reactnativecommunity/webview/RNCWebView'; do
+            grep -aFl "$needle" /tmp/onefc-dex/classes*.dex >/dev/null
+          done
+          echo "::notice title=Existing Production APK compatibility::Read contacts, contact module, image picker, document picker, and WebView present"
