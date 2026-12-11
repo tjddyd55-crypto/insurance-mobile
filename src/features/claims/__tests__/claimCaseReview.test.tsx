@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
-import { Share } from "react-native";
+import { Alert, Share } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -15,7 +15,16 @@ jest.mock("../../../api/client", () => ({
   resolveApiUrl: (path: string) => `https://example.test${path}`,
 }));
 jest.mock("../../../components/NewsDetailImageViewerModal", () => ({ NewsDetailImageViewerModal: () => null }));
-jest.mock("expo-file-system", () => ({ File: class { exists = false; }, Paths: { cache: "file:///cache" } }));
+jest.mock("expo-file-system", () => ({
+  File: class {
+    exists = false;
+    uri = "file:///cache/test-signature.png";
+    create() { this.exists = true; }
+    write() {}
+    delete() { this.exists = false; }
+  },
+  Paths: { cache: "file:///cache" },
+}));
 jest.mock("expo-image-picker", () => ({}));
 jest.mock("expo-document-picker", () => ({ getDocumentAsync: jest.fn() }));
 jest.mock("react-native-pdf", () => ({
@@ -48,6 +57,7 @@ test("renders one inline signature pad per person and opens the existing PDF vie
       requestId: 56, documentRevision: "v1", documentsReady: true,
       requiredSigners: [{ role: "insured", label: "피보험자", personName: person.name, personKey: "person1", state: "missing" }],
     }] } as never;
+    if (path.endsWith("/signatures")) return { ok: true } as never;
     if (path.endsWith("/availability")) return { companies: [] } as never;
     if (path.endsWith("/app-requests")) return { requests: [] } as never;
     return { case: record } as never;
@@ -80,6 +90,16 @@ test("renders one inline signature pad per person and opens the existing PDF vie
   expect(downloadRemoteFile).toHaveBeenCalledWith(expect.objectContaining({
     url: "https://example.test/api/insurance-claim/cases/12/requests/56/preview/claim",
   }));
+  fireEvent.press(ui.getByRole("button", { name: "닫기" }));
+  const confirm = jest.spyOn(Alert, "alert").mockImplementation((_title, _body, buttons) => {
+    buttons?.find(button => button.text === "동의 및 저장")?.onPress?.();
+  });
+  fireEvent.press(ui.getByRole("button", { name: "저장", exact: true }));
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(
+    "/api/insurance-claim/cases/12/requests/56/signatures",
+    expect.objectContaining({ method: "POST", body: expect.any(FormData) }),
+  ));
+  confirm.mockRestore();
   ui.unmount();
   queryClient.clear();
 });
