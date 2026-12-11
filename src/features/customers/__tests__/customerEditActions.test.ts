@@ -1,5 +1,4 @@
-import { validateCustomerForm } from '../customerForm';
-import { EMPTY_CUSTOMER_FORM } from '../customerForm';
+import { validateCustomerForm , EMPTY_CUSTOMER_FORM } from '../customerForm';
 import {
   decideCloseEdit,
   shouldEnableCustomerEditSave,

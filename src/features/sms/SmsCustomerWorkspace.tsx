@@ -1,3 +1,5 @@
+import { useSmsCampaignProgress } from './useSmsCampaignProgress';
+import { SmsProgressSummary } from './SmsProgressSummary';
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '../../api/client';
@@ -8,7 +10,6 @@ type Scope = 'CONTRACTED' | 'UNCONTRACTED' | 'ALL';
 type Recipient = { customerId: number; name: string; canSend: boolean; contractStatus?: Scope };
 type Group = { id: number; name: string; groupType: 'MANUAL' | 'AI' };
 type Preview = { sendableCount: number; skippedCount: number };
-type Progress = { totalCount: number; processedCount: number; acceptedCount: number; failedCount: number; excludedCount: number; status: string };
 const scopes: { value: Scope; label: string }[] = [
   { value: 'CONTRACTED', label: '계약고객' },
   { value: 'UNCONTRACTED', label: '미계약고객' },
@@ -45,12 +46,7 @@ export function SmsCustomerWorkspace({ token, sender, canSend }: {
     queryKey: ['sms', 'native-groups'],
     queryFn: () => apiRequest<Group[]>('/api/sms/recipient-groups', { token }),
   });
-  const progress = useQuery({
-    queryKey: ['sms', 'native-progress', campaign],
-    queryFn: () => apiRequest<Progress>(`/api/sms/campaigns/${campaign}/progress`, { token }),
-    enabled: campaign != null,
-    refetchInterval: (query) => ['completed', 'failed', 'cancelled'].includes(query.state.data?.status ?? '') ? false : 2000,
-  });
+  const progress = useSmsCampaignProgress(token, campaign);
   function post<T>(path: string, body: object) {
     return apiRequest<T>(path, { token, method: 'POST', body: JSON.stringify(body) });
   }
@@ -125,9 +121,7 @@ export function SmsCustomerWorkspace({ token, sender, canSend }: {
             await post(`/api/sms/campaigns/${created.campaignId}/send`, { previewConfirmed: true });
           });
         }} />
-      {progress.data ? <AppText accessibilityLiveRegion="polite">
-        처리 {progress.data.processedCount}/{progress.data.totalCount} · 성공 {progress.data.acceptedCount} · 실패 {progress.data.failedCount} · 제외 {progress.data.excludedCount}
-      </AppText> : null}
+      {progress.data ? <SmsProgressSummary data={progress.data} /> : null}
       <TextField label="매일 예약 시간 (HH:MM)" value={scheduleTime} onChangeText={setScheduleTime} editable={!locked} />
       <Button label="매일 예약 저장" disabled={locked || !group || !name.trim() || !message.trim() ||
         !selected.length || !/^([01]\d|2[0-3]):[0-5]\d$/.test(scheduleTime)} onPress={() => void run(async () => {

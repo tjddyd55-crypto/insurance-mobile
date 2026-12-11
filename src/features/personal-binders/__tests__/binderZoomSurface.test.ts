@@ -1,6 +1,6 @@
 // @ts-nocheck
-const fs = require('fs');
-const path = require('path');
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 const source = fs.readFileSync(
   path.join(__dirname, '../BinderZoomSurface.tsx'),
@@ -17,7 +17,7 @@ describe('BinderZoomSurface zoom layout', () => {
   it('uses focal-point pinch math and scroll offset compensation', () => {
     expect(source).toMatch(/translationForFocalPinch/);
     expect(source).toMatch(/focalPointToPageLocal/);
-    expect(source).toMatch(/translateY\.value \+= scrollComp/);
+    expect(source).toMatch(/translateY\.set\(translateY\.get\(\) \+ scrollComp\)/);
     expect(source).toMatch(/disableScrollForPinch/);
   });
 });

@@ -1,6 +1,6 @@
 // @ts-nocheck
-const fs = require('fs');
-const path = require('path');
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 describe('coverage item delete confirm', () => {
   it('shows the delete confirm over the item edit form', () => {

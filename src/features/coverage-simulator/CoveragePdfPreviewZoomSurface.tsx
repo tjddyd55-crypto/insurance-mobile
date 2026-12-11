@@ -53,15 +53,15 @@ export function CoveragePdfPreviewZoomSurface({ documentKey, children }: Props) 
     const naturalWidth = Math.max(1, contentSize.width);
     const naturalHeight = Math.max(1, contentSize.height);
     const nextFit = Math.min(1, viewportWidth / naturalWidth);
-    fitScale.value = nextFit;
-    scale.value = nextFit;
-    savedScale.value = nextFit;
-    translateX.value = 0;
-    translateY.value = 0;
-    savedTranslateX.value = 0;
-    savedTranslateY.value = 0;
-    contentWidth.value = naturalWidth;
-    contentHeight.value = naturalHeight;
+    fitScale.set(nextFit);
+    scale.set(nextFit);
+    savedScale.set(nextFit);
+    translateX.set(0);
+    translateY.set(0);
+    savedTranslateX.set(0);
+    savedTranslateY.set(0);
+    contentWidth.set(naturalWidth);
+    contentHeight.set(naturalHeight);
     setScrollEnabled(true);
   }, [
     contentHeight,
@@ -95,10 +95,10 @@ export function CoveragePdfPreviewZoomSurface({ documentKey, children }: Props) 
     'worklet';
     const zoomed = scale.value > fitScale.value + ZOOM_EPSILON;
     if (!zoomed) {
-      translateX.value = 0;
-      translateY.value = 0;
-      savedTranslateX.value = 0;
-      savedTranslateY.value = 0;
+      translateX.set(0);
+      translateY.set(0);
+      savedTranslateX.set(0);
+      savedTranslateY.set(0);
       return;
     }
     const bounds = calculatePanBounds(
@@ -109,11 +109,11 @@ export function CoveragePdfPreviewZoomSurface({ documentKey, children }: Props) 
       viewportHeight,
     );
     const clamped = clampTranslation(nextX, nextY, bounds);
-    translateX.value = clamped.x;
-    translateY.value = clamped.y;
+    translateX.set(clamped.x);
+    translateY.set(clamped.y);
     if (commit) {
-      savedTranslateX.value = clamped.x;
-      savedTranslateY.value = clamped.y;
+      savedTranslateX.set(clamped.x);
+      savedTranslateY.set(clamped.y);
     }
   };
 
@@ -139,19 +139,19 @@ export function CoveragePdfPreviewZoomSurface({ documentKey, children }: Props) 
     .onUpdate((event) => {
       const next = savedScale.value * event.scale;
       const clamped = Math.min(NEWS_DETAIL_ZOOM_MAX, Math.max(fitScale.value, next));
-      scale.value = clamped;
+      scale.set(clamped);
     })
     .onEnd(() => {
       if (scale.value <= fitScale.value + ZOOM_EPSILON) {
-        scale.value = withTiming(fitScale.value);
-        savedScale.value = fitScale.value;
-        translateX.value = withTiming(0);
-        translateY.value = withTiming(0);
-        savedTranslateX.value = 0;
-        savedTranslateY.value = 0;
+        scale.set(withTiming(fitScale.value));
+        savedScale.set(fitScale.value);
+        translateX.set(withTiming(0));
+        translateY.set(withTiming(0));
+        savedTranslateX.set(0);
+        savedTranslateY.set(0);
         return;
       }
-      savedScale.value = scale.value;
+      savedScale.set(scale.value);
       applyClampedTranslation(translateX.value, translateY.value, true);
     })
     // eslint-disable-next-line react-hooks/refs -- 핀치가 끝날 때만 scrollRef를 읽는다

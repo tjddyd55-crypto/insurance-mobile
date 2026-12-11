@@ -30,8 +30,8 @@ export function NewsletterDetailPageZoomContent({
   const contentHeight = useSharedValue(0);
 
   useEffect(() => {
-    contentHeight.value = 0;
-  }, [resetKey]);
+    contentHeight.set(0);
+  }, [contentHeight, resetKey]);
 
   const zoomStyle = useAnimatedStyle(() => {
     const layout = calculateNewsletterDetailPageZoomLayout(
@@ -51,7 +51,7 @@ export function NewsletterDetailPageZoomContent({
   const handleLayout = (event: LayoutChangeEvent) => {
     const nextHeight = event.nativeEvent.layout.height;
     if (Number.isFinite(nextHeight) && nextHeight > 0) {
-      contentHeight.value = nextHeight;
+      contentHeight.set(nextHeight);
     }
   };
 

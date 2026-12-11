@@ -1,6 +1,6 @@
 // @ts-nocheck
-const fs = require('fs');
-const path = require('path');
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 describe('coverage inline edit focus during scroll', () => {
   it('does not commit when the amount cell is scrolled into view', () => {

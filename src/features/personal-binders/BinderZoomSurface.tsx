@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -62,6 +62,7 @@ export function BinderZoomSurface({
   const [displayedUri, setDisplayedUri] = useState<string | null | undefined>(uri);
   const pendingUri = uri && uri !== displayedUri ? uri : undefined;
   const [scrollEnabled, setScrollEnabled] = useState(true);
+  const [scrollReset, setScrollReset] = useState(0);
   const page = edgeToEdgePageSize(width, aspect ?? undefined);
   const renderedWidth = useSharedValue(page.width);
   const renderedHeight = useSharedValue(page.height);
@@ -69,11 +70,11 @@ export function BinderZoomSurface({
   const verticalPadding = pageTallerThanViewport ? 0 : Math.max(0, (height - page.height) / 2);
 
   useEffect(() => {
-    renderedWidth.value = page.width;
-    renderedHeight.value = page.height;
-    viewportWidth.value = width;
-    viewportHeight.value = height;
-    contentPaddingTop.value = verticalPadding;
+    renderedWidth.set(page.width);
+    renderedHeight.set(page.height);
+    viewportWidth.set(width);
+    viewportHeight.set(height);
+    contentPaddingTop.set(verticalPadding);
   }, [
     contentPaddingTop,
     height,
@@ -89,15 +90,15 @@ export function BinderZoomSurface({
 
   useEffect(() => {
     const initial = computeBinderInitialScale(width, height, page.width, page.height);
-    fitScale.value = initial;
-    scale.value = initial;
-    savedScale.value = initial;
-    pinchStartScale.value = initial;
-    translateX.value = 0;
-    translateY.value = 0;
-    savedTranslateX.value = 0;
-    savedTranslateY.value = 0;
-    scrollY.value = 0;
+    fitScale.set(initial);
+    scale.set(initial);
+    savedScale.set(initial);
+    pinchStartScale.set(initial);
+    translateX.set(0);
+    translateY.set(0);
+    savedTranslateX.set(0);
+    savedTranslateY.set(0);
+    scrollY.set(0);
     setScrollEnabled(true);
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, [
@@ -119,16 +120,15 @@ export function BinderZoomSurface({
 
   const syncScrollEnabled = useCallback((nextScale: number, min: number) => {
     const enabled = nextScale <= min + ZOOM_EPSILON;
-    scrollRef.current?.setNativeProps({ scrollEnabled: enabled });
     setScrollEnabled(enabled);
   }, []);
 
-  const scrollToTop = useCallback(() => {
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, []);
+  const scrollToTop = useCallback(() => { setScrollReset((count) => count + 1); }, []);
+  useLayoutEffect(() => {
+    if (scrollReset > 0) scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [scrollReset]);
 
   const disableScrollForPinch = useCallback(() => {
-    scrollRef.current?.setNativeProps({ scrollEnabled: false });
     setScrollEnabled(false);
   }, []);
 
@@ -136,10 +136,10 @@ export function BinderZoomSurface({
     'worklet';
     const zoomed = scale.value > fitScale.value + ZOOM_EPSILON;
     if (!zoomed) {
-      translateX.value = 0;
-      translateY.value = 0;
-      savedTranslateX.value = 0;
-      savedTranslateY.value = 0;
+      translateX.set(0);
+      translateY.set(0);
+      savedTranslateX.set(0);
+      savedTranslateY.set(0);
       return;
     }
     const bounds = calculatePanBounds(
@@ -150,11 +150,11 @@ export function BinderZoomSurface({
       viewportHeight.value,
     );
     const clamped = clampTranslation(nextX, nextY, bounds);
-    translateX.value = clamped.x;
-    translateY.value = clamped.y;
+    translateX.set(clamped.x);
+    translateY.set(clamped.y);
     if (commit) {
-      savedTranslateX.value = clamped.x;
-      savedTranslateY.value = clamped.y;
+      savedTranslateX.set(clamped.x);
+      savedTranslateY.set(clamped.y);
     }
   };
 
@@ -176,21 +176,21 @@ export function BinderZoomSurface({
       translateX.value,
       translateY.value,
     );
-    focalPageX.value = local.x;
-    focalPageY.value = local.y;
+    focalPageX.set(local.x);
+    focalPageY.set(local.y);
   };
 
   const pinch = Gesture.Pinch()
     .onStart((event) => {
       const scrollComp = scrollY.value;
       if (scrollComp > 0.5) {
-        translateY.value += scrollComp;
-        savedTranslateY.value += scrollComp;
-        scrollY.value = 0;
+        translateY.set(translateY.get() + scrollComp);
+        savedTranslateY.set(savedTranslateY.get() + scrollComp);
+        scrollY.set(0);
         runOnJS(scrollToTop)();
       }
       runOnJS(disableScrollForPinch)();
-      pinchStartScale.value = scale.value;
+      pinchStartScale.set(scale.value);
       captureFocalPage(event.focalX, event.focalY);
     })
     .onUpdate((event) => {
@@ -213,18 +213,18 @@ export function BinderZoomSurface({
         renderedHeight.value,
         next,
       );
-      scale.value = next;
+      scale.set(next);
       applyClampedTranslation(nextTranslation.x, nextTranslation.y, false);
     })
     .onEnd(() => {
-      savedScale.value = scale.value;
+      savedScale.set(scale.value);
       if (scale.value <= fitScale.value + ZOOM_EPSILON) {
-        scale.value = withTiming(fitScale.value);
-        savedScale.value = fitScale.value;
-        translateX.value = withTiming(0);
-        translateY.value = withTiming(0);
-        savedTranslateX.value = 0;
-        savedTranslateY.value = 0;
+        scale.set(withTiming(fitScale.value));
+        savedScale.set(fitScale.value);
+        translateX.set(withTiming(0));
+        translateY.set(withTiming(0));
+        savedTranslateX.set(0);
+        savedTranslateY.set(0);
         runOnJS(syncScrollEnabled)(fitScale.value, fitScale.value);
         return;
       }
@@ -280,7 +280,7 @@ export function BinderZoomSurface({
           bounces
           scrollEventThrottle={16}
           onScroll={(event) => {
-            scrollY.value = event.nativeEvent.contentOffset.y;
+            scrollY.set(event.nativeEvent.contentOffset.y);
           }}
           contentContainerStyle={[
             styles.scrollContent,
