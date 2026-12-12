@@ -33,7 +33,7 @@ jobs:
           npx expo config --json >/tmp/onefc-config.json
           node scripts/otaWorkflow.mjs assert-runtime /tmp/onefc-config.json
           jq -e '.android.package == "com.onefc.app" and (.android.permissions | index("android.permission.READ_CONTACTS") != null)' /tmp/onefc-config.json
-          jq '.build["production-sideload"] = {extends:"production",distribution:"internal",environment:"production",android:{buildType:"apk",gradleCommand:":app:assembleRelease -PreactNativeArchitectures=arm64-v8a",credentialsSource:"remote"}}' eas.json >/tmp/eas-apk.json
+          jq '.build["production-sideload"] = {extends:"production",distribution:"internal",environment:"production",android:{buildType:"apk",gradleCommand:":app:assembleRelease -PreactNativeArchitectures=arm64-v8a --max-workers=2 -Dorg.gradle.jvmargs=-Xmx6g",credentialsSource:"remote"}}' eas.json >/tmp/eas-apk.json
           mv /tmp/eas-apk.json eas.json
           npx --yes eas-cli@16 build --platform android --profile production-sideload --local --non-interactive --output /tmp/onefc.apk
           tools_bin=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
