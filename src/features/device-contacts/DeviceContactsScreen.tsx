@@ -34,27 +34,19 @@ import {
 } from './deviceContactQuery';
 import { DEFAULT_DEVICE_CONTACT_FILTER } from './deviceContactTypes';
 import {
-  buildContactRegistrationParams,
   buildDeviceContactDialUrl,
-  decideContactRegistration,
 } from './deviceContactRegistration';
 import { deviceContactStore } from './deviceContactSession';
 import type { DeviceContactFilter, DeviceContactRecord } from './deviceContactTypes';
 import { useDeviceContacts } from './useDeviceContacts';
 
-const FILTERS: DeviceContactFilter[] = ['all', 'unregistered', 'customer', 'duplicate'];
-
-const MATCH_LABEL = {
-  customer: '고객',
-  unregistered: '미등록',
-  duplicate: '중복 후보',
-} as const;
+const FILTERS: DeviceContactFilter[] = ['all', 'unregistered', 'customer'];
 
 export function DeviceContactsScreen() {
   const { token, user } = useAuth();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [importCandidates, setImportCandidates] = useState<DeviceContactRecord[] | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const theme = useAppTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const snapshot = useSyncExternalStore(
@@ -69,12 +61,10 @@ export function DeviceContactsScreen() {
   const [filter, setFilter] = useState<DeviceContactFilter>(DEFAULT_DEVICE_CONTACT_FILTER);
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [alreadyCustomerId, setAlreadyCustomerId] = useState<number | null>(null);
-  const [candidateNotice, setCandidateNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
   const groups = comparison?.groups;
-  const contacts = snapshot.contacts;
+  const contacts = useMemo(() => snapshot.contacts.filter(contact => contact.normalizedPhones.length), [snapshot.contacts]);
   const groupChoices = useMemo(() => {
     if (!groups) return [];
     const visibleIds = new Set(contacts.map(contact => contact.contactId));
@@ -87,15 +77,14 @@ export function DeviceContactsScreen() {
   const visibleGroups = selectedGroups.filter(id => groupChoices.some(group => group.id === id));
   const contactIds = groups ? groupContactIds(contacts, groups, visibleGroups) : null;
   const scoped = contactIds ? contacts.filter(contact => contactIds.has(contact.contactId)) : contacts;
-  const counts = comparison ? contactFilterCounts(scoped) : null;
+  const counts = comparison ? contactFilterCounts(scoped.map(contact => ({ matchState: contact.matchedCustomerIds.length ? 'customer' : 'unregistered' }))) : null;
   const canClassifyUnknown = Boolean(comparison && !snapshot.customerIndexTruncated);
   const effectiveFilter = snapshot.customerIndexTruncated && filter === 'unregistered' ? 'all' : filter;
-  const visible = comparison ? selectDeviceContacts(scoped, effectiveFilter, query).filter(
-    contact => canClassifyUnknown || contact.matchState !== 'unregistered',
-  ) : [];
-  const importable = canClassifyUnknown ? visible.filter(contact =>
-    contact.matchState === 'unregistered' && Boolean(contact.displayName.trim() && contact.normalizedPhones[0]),
-  ) : [];
+  const visible = comparison ? selectDeviceContacts(scoped, 'all', query).filter(contact => {
+    const existing = contact.matchedCustomerIds.length > 0;
+    if (!existing && !canClassifyUnknown && effectiveFilter !== 'all') return false;
+    return effectiveFilter === 'all' || (effectiveFilter === 'customer' ? existing : !existing);
+  }) : [];
   const groupControls = groups ? (
     <Inline wrap>
       <Button label="전체 그룹" size="sm" variant={!visibleGroups.length ? 'selected' : 'secondary'}
@@ -136,25 +125,6 @@ export function DeviceContactsScreen() {
     router.push(`/customers/${customerId}`);
   };
 
-  const registerSelected = () => {
-    if (!selected || !comparison || snapshot.customerIndexTruncated) {
-      setActionError("고객 대조가 완료된 뒤 등록해 주세요.");
-      return;
-    }
-    const fresh = deviceContactStore.rematchContact(selected.contactId) ?? selected;
-    const decision = decideContactRegistration(fresh.matchedCustomerIds);
-    if (decision.type === 'already_registered') {
-      setAlreadyCustomerId(decision.customerId);
-      return;
-    }
-    if (decision.type === 'choose_candidate') {
-      setCandidateNotice('이미 등록된 고객이 여러 명입니다. 아래에서 고객을 선택해 주세요.');
-      return;
-    }
-    const params = buildContactRegistrationParams(fresh);
-    setSelectedId(null);
-    router.push({ pathname: '/customers/new', params: { name: params.name, phone: params.phone, source: params.source } });
-  };
 
   return (
     <View style={styles.root}>
@@ -164,12 +134,13 @@ export function DeviceContactsScreen() {
         showBack
         rightAction={<Button label="새로고침" size="sm" variant="ghost" onPress={() => void refresh('manual')} />}
       />
-      {token && importable.length ? (
-        <Button label="연락처 가져오기" onPress={() => setImportCandidates(importable)} />
+      {token && groups && canClassifyUnknown && contacts.length ? (
+        <Button label="연락처 가져오기" onPress={() => setImportOpen(true)} />
       ) : null}
-      {token && importCandidates ? <DeviceContactImportModal contacts={importCandidates} token={token}
-        onClose={() => setImportCandidates(null)} onImported={() => {
+      {token && groups && importOpen ? <DeviceContactImportModal contacts={contacts} groups={groups} token={token}
+        onClose={() => setImportOpen(false)} onImported={() => {
           void queryClient.invalidateQueries({ queryKey: ['customers'] });
+          setImportOpen(false);
           void refresh('manual');
         }} /> : null}
       <Screen padded={false}>
@@ -198,7 +169,6 @@ export function DeviceContactsScreen() {
           onFilterChange={setFilter}
           onRefresh={() => void refresh('manual')}
           onOpenContact={(contactId) => {
-            setCandidateNotice(null);
             setSelectedId(contactId);
           }}
         />
@@ -206,21 +176,10 @@ export function DeviceContactsScreen() {
       <DeviceContactDetailModal
         contact={selected}
         customers={snapshot.customers}
-        alreadyRegistered={alreadyCustomerId != null}
-        candidateNotice={candidateNotice}
         onClose={() => setSelectedId(null)}
         onCall={(phone) => void openDial(phone, 'tel')}
         onSms={(phone) => void openDial(phone, 'sms')}
         onOpenCustomer={openCustomer}
-        onRegister={registerSelected}
-        onConfirmAlready={() => {
-          const customerId = alreadyCustomerId;
-          setAlreadyCustomerId(null);
-          if (customerId != null) {
-            openCustomer(customerId);
-          }
-        }}
-        onDismissAlready={() => setAlreadyCustomerId(null)}
       />
     </View>
   );
@@ -344,14 +303,14 @@ function ContactRow({ contact, onPress }: { contact: DeviceContactRecord; onPres
   const styles = useMemo(() => createStyles(theme), [theme]);
   const phone = contact.phones[0] || '전화번호 없음';
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${contact.displayName || '이름 없음'} ${MATCH_LABEL[contact.matchState]}`} onPress={onPress} style={styles.card}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${contact.displayName || '이름 없음'} ${(contact.matchedCustomerIds.length ? '기존 고객' : '미등록')}`} onPress={onPress} style={styles.card}>
       <Inline justify="space-between">
         <AppText variant="bodyStrong" numberOfLines={1} style={styles.name}>
           {contact.displayName.trim() || '이름 없음'}
         </AppText>
         <Badge
-          label={MATCH_LABEL[contact.matchState]}
-          tone={contact.matchState === 'duplicate' ? 'warning' : contact.matchState === 'customer' ? 'success' : 'default'}
+          label={(contact.matchedCustomerIds.length ? '기존 고객' : '미등록')}
+          tone={contact.matchedCustomerIds.length ? 'success' : 'default'}
         />
       </Inline>
       <AppText variant="body" color="textSecondary">{phone}</AppText>

@@ -19,6 +19,7 @@ import {
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
+import { SymbolView } from 'expo-symbols';
 
 import { useAuth } from '../../auth/AuthProvider';
 import { resolveDisplayGaName } from '../../navigation/gaTenantLabel';
@@ -28,6 +29,8 @@ import { LoadingState } from '../../components/LoadingState';
 import { ModalCloseButton } from '../../components/ModalCloseButton';
 import { NewsDetailImageViewerModal } from '../../components/NewsDetailImageViewerModal';
 import { SearchControlRow } from '../../components/SearchControlRow';
+import { insuranceContactLogo } from '../insurance-contacts/insuranceContactLogo';
+import { getInsurerSites } from '../insurer-sites/insurerSitesApi';
 import {
   AppText,
   Badge,
@@ -100,6 +103,23 @@ export function NewslettersScreen(props: NewslettersScreenProps) {
     queryFn: () => getBoardNewsletterFeed(token, boardSlug),
     enabled: Boolean(isBoard && token && boardSlug),
   });
+  const showInsurerLogo = channel === 'INSURER';
+  const lifeSites = useQuery({
+    queryKey: ['insurer-sites', 'life'],
+    queryFn: () => getInsurerSites(token, 'life'),
+    enabled: Boolean(showInsurerLogo && token),
+    staleTime: 120_000,
+  });
+  const nonLifeSites = useQuery({
+    queryKey: ['insurer-sites', 'non_life'],
+    queryFn: () => getInsurerSites(token, 'non_life'),
+    enabled: Boolean(showInsurerLogo && token),
+    staleTime: 120_000,
+  });
+  const insurerSites = useMemo(
+    () => [...(lifeSites.data ?? []), ...(nonLifeSites.data ?? [])],
+    [lifeSites.data, nonLifeSites.data],
+  );
 
   const query = isBoard ? boardQuery : channelQuery;
   const newsletters = isBoard
@@ -219,7 +239,11 @@ export function NewslettersScreen(props: NewslettersScreenProps) {
             />
           }
           renderItem={({ item }) => (
-            <NewsletterGridCard item={item} onPress={() => setSelected(item)} />
+            <NewsletterGridCard
+              item={item}
+              insurerLogo={showInsurerLogo ? insuranceContactLogo(item.insurerName, insurerSites) : undefined}
+              onPress={() => setSelected(item)}
+            />
           )}
         />
       </Screen>
@@ -237,9 +261,11 @@ export function NewslettersScreen(props: NewslettersScreenProps) {
 
 function NewsletterGridCard({
   item,
+  insurerLogo,
   onPress,
 }: {
   item: NewsletterItem;
+  insurerLogo?: string | null;
   onPress: () => void;
 }) {
   const theme = useAppTheme();
@@ -247,7 +273,9 @@ function NewsletterGridCard({
   const styles = useMemo(() => makeStyles(theme, windowWidth), [theme, windowWidth]);
   const imageUrl = resolveNewsletterListCardImageUrl(item);
   const placeholderText = newsletterListPreviewText(item);
-  const publisher = resolveNewsletterAuthorLabel(item);
+  const showInsurerLogo = insurerLogo !== undefined;
+  const publisher = (showInsurerLogo && item.insurerName.trim()) || resolveNewsletterAuthorLabel(item);
+  const [failedLogo, setFailedLogo] = useState<string | null>(null);
 
   return (
     <Pressable
@@ -273,14 +301,39 @@ function NewsletterGridCard({
             ) : null}
           </View>
         )}
-        <Stack gap="xs" style={styles.gridMeta}>
-          <AppText variant="caption" numberOfLines={1}>
-            {publisher}
-          </AppText>
-          <AppText variant="caption" color="textSecondary">
-            {formatInsurerNewsDateLabel(item.publishedAt)}
-          </AppText>
-        </Stack>
+        <View style={styles.gridMeta}>
+          {showInsurerLogo ? (
+            <View style={styles.gridLogoPlate} accessible={false}>
+              {insurerLogo && insurerLogo !== failedLogo ? (
+                <Image
+                  source={{ uri: insurerLogo }}
+                  resizeMode="contain"
+                  style={styles.gridLogo}
+                  onError={() => setFailedLogo(insurerLogo)}
+                />
+              ) : (
+                <SymbolView
+                  name={{ ios: 'building.2', android: 'business', web: 'business' }}
+                  size={16}
+                  tintColor={theme.colors.textSecondary}
+                  fallback={<AppText variant="caption" color="textSecondary">◆</AppText>}
+                />
+              )}
+            </View>
+          ) : null}
+          <Stack gap="xs" style={styles.grow}>
+            <AppText
+              variant="caption"
+              style={showInsurerLogo ? styles.gridInsurerName : undefined}
+              numberOfLines={1}
+            >
+              {publisher}
+            </AppText>
+            <AppText variant="caption" color="textSecondary">
+              {formatInsurerNewsDateLabel(item.publishedAt)}
+            </AppText>
+          </Stack>
+        </View>
       </Card>
     </Pressable>
   );
@@ -522,7 +575,20 @@ function makeStyles(theme: AppTheme, windowWidth: number) {
     },
     gridMeta: {
       padding: theme.spacing.sm,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: theme.spacing.xs,
     },
+    gridLogoPlate: {
+      width: 30,
+      height: 26,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.colors.surfaceSubtle,
+      borderRadius: theme.radius.sm,
+    },
+    gridLogo: { width: 26, height: 22 },
+    gridInsurerName: { fontWeight: '700' },
     detailContent: {
       paddingTop: theme.spacing.md,
     },
