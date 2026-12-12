@@ -29,6 +29,7 @@ import {
   Inline,
   Screen,
   Stack,
+  TextField,
   useAppTheme,
   type AppTheme,
 } from "../../design-system";
@@ -120,14 +121,14 @@ export function ClaimsScreen({
     return clearNewClaimEntry;
   }, [mode, clearNewClaimEntry]));
   useEffect(() => {
-    if (!picker || !search.trim()) return;
+    if ((!picker && mode !== "new") || !search.trim()) return;
     const timer = setTimeout(() => setSubmittedSearch(search.trim()), 250);
     return () => clearTimeout(timer);
-  }, [picker, search]);
+  }, [mode, picker, search]);
   const customers = useQuery({
     queryKey: ["claim-customer-search", submittedSearch],
     queryFn: () => searchCustomers(token, submittedSearch, { limit: 30 }),
-    enabled: Boolean(token && picker && submittedSearch),
+    enabled: Boolean(token && (picker || mode === "new") && submittedSearch),
   });
   const { data: customer } = useQuery({
     queryKey: ["claim-selected-customer", customerId],
@@ -320,6 +321,7 @@ export function ClaimsScreen({
       <Screen padded={false}>
         <FlatList
           data={mode === "inbox" ? claims.data?.rows ?? [] : []}
+          keyboardShouldPersistTaps="handled"
           keyExtractor={(item) => String(item.id)}
           contentContainerStyle={styles.content}
           refreshing={mode === "inbox" && claims.isRefetching}
@@ -327,13 +329,25 @@ export function ClaimsScreen({
           ItemSeparatorComponent={() => <View style={styles.separator} />}
           ListHeaderComponent={mode !== "inbox" ? (
             <Stack gap="md" style={styles.listHeader}>
-              <Button label={customer?.name ?? "고객 선택"} loading={openEditor.isPending}
-                onPress={() => {
-                  setSearch("");
-                  setSubmittedSearch("");
-                  setNewClaimPicker(mode === "new");
-                  setPicker(true);
-                }} />
+              {mode === "new" ? (
+                <Stack gap="xs">
+                  <TextField placeholder="고객명 또는 전화번호 검색" value={search}
+                    onChangeText={(value) => { setSearch(value); setSubmittedSearch(""); }} />
+                  <Button label="신규 고객 등록" size="sm" variant="secondary"
+                    onPress={() => router.push("/customers/new")} />
+                </Stack>
+              ) : null}
+              {mode === "new" && submittedSearch ? (
+                customers.isFetching ? <LoadingState compact message="고객 검색 중…" />
+                  : customers.isError ? <AppText color="danger">고객을 검색하지 못했습니다.</AppText>
+                  : customers.data?.length ? customers.data.map((row) => (
+                    <Button key={row.id} label={`${row.name} · ${formatCustomerPhone(row.phone)}`}
+                      variant="secondary" disabled={openEditor.isPending} onPress={() => {
+                        setCustomerId(row.id);
+                        openEditor.mutate({ kind: "new", customerId: row.id });
+                      }} />
+                  )) : <AppText>검색 결과가 없습니다.</AppText>
+              ) : null}
               {openEditor.isError ? <AppText color="textSecondary">청구를 열 수 없습니다.</AppText> : null}
               {mode === "history" && !customerId && token ? (
                 <AgentClaimHistory token={token} onOpen={(entry) => openEditor.mutate(entry)} busy={openEditor.isPending} />

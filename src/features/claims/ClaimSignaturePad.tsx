@@ -7,8 +7,8 @@ import { View } from "react-native";
 const HTML = `<!doctype html><html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
-<style>html,body{margin:0;overflow:hidden;background:#fff}canvas{width:100vw;height:100vh;touch-action:none;display:block}</style>
-</head><body><canvas width="720" height="360" aria-label="서명 입력"></canvas>
+<style>html,body{margin:0;overflow:hidden;background:#fff}.hint[hidden]{display:none}.hint{position:absolute;inset:0;display:grid;place-items:center;color:#65756f;pointer-events:none;font:16px sans-serif}canvas{width:100vw;height:100vh;touch-action:none;display:block}</style>
+</head><body><div class="hint">서명해 주세요</div><canvas width="720" height="360" aria-label="서명 입력"></canvas>
 <script>
 const canvas = document.querySelector('canvas');
 const ctx = canvas.getContext('2d');
@@ -35,6 +35,7 @@ canvas.onpointermove = e => {
   ctx.lineTo(...point(e));
   ctx.stroke();
   drawn = true;
+  document.querySelector('.hint').hidden = true;
 };
 canvas.onpointerup = canvas.onpointercancel = e => { if (pointer === e.pointerId) { pointer = null; window.ReactNativeWebView.postMessage("idle"); window.exportSignature(); } };
 window.clearSignature = () => { pointer = null; drawn = false; ctx.clearRect(0,0,canvas.width,canvas.height); };
