@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { DeviceContactImportModal } from './DeviceContactImportModal';
+import type { ImportGroup } from './deviceContactImportPlan';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { FlatList, Linking, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -46,7 +47,11 @@ export function DeviceContactsScreen() {
   const { token, user } = useAuth();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [importOpen, setImportOpen] = useState(false);
+  const [importSelection, setImportSelection] = useState<{
+    token: string;
+    contacts: DeviceContactRecord[];
+    groups: ImportGroup[];
+  } | null>(null);
   const theme = useAppTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const snapshot = useSyncExternalStore(
@@ -135,12 +140,12 @@ export function DeviceContactsScreen() {
         rightAction={<Button label="새로고침" size="sm" variant="ghost" onPress={() => void refresh('manual')} />}
       />
       {token && groups && canClassifyUnknown && contacts.length ? (
-        <Button label="연락처 가져오기" onPress={() => setImportOpen(true)} />
+        <Button label="연락처 가져오기" onPress={() => setImportSelection({ token, groups, contacts })} />
       ) : null}
-      {token && groups && importOpen ? <DeviceContactImportModal contacts={contacts} groups={groups} token={token}
-        onClose={() => setImportOpen(false)} onImported={() => {
+      {importSelection && importSelection.token === token ? <DeviceContactImportModal {...importSelection}
+        onClose={() => setImportSelection(null)} onImported={() => {
           void queryClient.invalidateQueries({ queryKey: ['customers'] });
-          setImportOpen(false);
+          setImportSelection(null);
           void refresh('manual');
         }} /> : null}
       <Screen padded={false}>

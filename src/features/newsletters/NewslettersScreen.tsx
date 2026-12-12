@@ -29,7 +29,7 @@ import { LoadingState } from '../../components/LoadingState';
 import { ModalCloseButton } from '../../components/ModalCloseButton';
 import { NewsDetailImageViewerModal } from '../../components/NewsDetailImageViewerModal';
 import { SearchControlRow } from '../../components/SearchControlRow';
-import { insuranceContactLogo } from '../insurance-contacts/insuranceContactLogo';
+import { insuranceNewsletterLogo } from '../insurance-contacts/insuranceContactLogo';
 import { getInsurerSites } from '../insurer-sites/insurerSitesApi';
 import {
   AppText,
@@ -241,7 +241,7 @@ export function NewslettersScreen(props: NewslettersScreenProps) {
           renderItem={({ item }) => (
             <NewsletterGridCard
               item={item}
-              insurerLogo={showInsurerLogo ? insuranceContactLogo(item.insurerName, insurerSites) : undefined}
+              insurerLogo={showInsurerLogo ? insuranceNewsletterLogo(item.insurerName, insurerSites) : undefined}
               onPress={() => setSelected(item)}
             />
           )}
