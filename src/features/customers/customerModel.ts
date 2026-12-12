@@ -103,6 +103,7 @@ export function normalizeCustomer(value: unknown, context = '고객 데이터'):
     overdueFollowUp: row.overdueFollowUp === true,
     todayFollowUp: row.todayFollowUp === true,
     isFavorite: row.isFavorite === true || row.is_favorite === true,
+    deviceContactLabels: Array.isArray(row.deviceContactLabels) ? row.deviceContactLabels.filter((label): label is string => typeof label === 'string' && Boolean(label.trim())) : undefined,
     contractStatus: row.contractStatus === 'UNCONTRACTED' ? 'UNCONTRACTED' : 'CONTRACTED',
     smsOptOut: row.smsOptOut === true || row.sms_opt_out === true,
     businessInfo: normalizeCustomerBusinessInfo(row.businessInfo ?? row.business_info),
@@ -146,7 +147,12 @@ export function normalizeCustomerListResponse(value: unknown): ListCustomersResu
   const totalRaw = !Array.isArray(value) && value && typeof value === 'object'
     ? Number((value as { total?: unknown }).total)
     : Number.NaN;
-  return { customers, total: Number.isFinite(totalRaw) ? totalRaw : customers.length };
+  const nextOffset = value && typeof value === 'object' && 'nextOffset' in value ? value.nextOffset : undefined;
+  return {
+    customers,
+    total: Number.isFinite(totalRaw) ? totalRaw : customers.length,
+    ...(typeof nextOffset === 'number' && Number.isSafeInteger(nextOffset) ? { nextOffset } : {}),
+  };
 }
 
 export function formatCustomerPhone(value: string): string {

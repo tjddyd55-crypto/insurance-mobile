@@ -67,6 +67,7 @@ export type CustomerRecord = {
   todayFollowUp?: boolean;
   isFavorite: boolean;
   smsOptOut: boolean;
+  deviceContactLabels?: string[];
   contractStatus?: CustomerContractStatus;
   businessInfo?: CustomerBusinessInfo | null;
   fireInsuranceLocations?: CustomerFireInsuranceLocation[];
@@ -76,4 +77,5 @@ export type CustomerRecord = {
 export type ListCustomersResult = {
   customers: CustomerRecord[];
   total: number;
+  nextOffset?: number;
 };

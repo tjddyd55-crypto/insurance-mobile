@@ -31,7 +31,7 @@ import {
   type CustomerListFilters,
 } from './customerListFilters';
 import { CustomerRegistrationSendModal } from './CustomerRegistrationSendModal';
-import { listCustomers, setCustomerFavorite } from './customersApi';
+import { listCustomerManagementRows, setCustomerFavorite } from './customersApi';
 import { CustomerListCard } from './CustomerListCard';
 import {
   buildCustomerListCountText,
@@ -54,6 +54,8 @@ export function CustomersScreen() {
   const styles = useMemo(() => createStyles(theme), [theme]);
   const queryClient = useQueryClient();
   const [contractStatus, setContractStatus] = useState<'CONTRACTED' | 'UNCONTRACTED'>('CONTRACTED');
+  const [groupFilterOpen, setGroupFilterOpen] = useState(false);
+  const [selectedGroups, setSelectedGroups] = useState<(string | null)[]>([]);
   const [searchDraft, setSearchDraft] = useState('');
   // PC 와 같이 입력 즉시(180ms debounce, 비우면 즉시) 로컬 목록에서 이름+전화번호로 거른다. 서버 요청 없음.
   const search = useDebouncedSearch(searchDraft.trim());
@@ -79,7 +81,7 @@ export function CustomersScreen() {
   );
   const query = useQuery({
     queryKey: customerQueryKeys.list(listQueryOptions),
-    queryFn: () => listCustomers(token, listQueryOptions),
+    queryFn: () => listCustomerManagementRows(token, listQueryOptions),
     enabled: Boolean(token),
     staleTime: CUSTOMER_LIST_STALE_MS,
   });
@@ -101,10 +103,25 @@ export function CustomersScreen() {
       );
     },
   });
+  const groupCounts = useMemo(() => {
+    const counts = new Map<string | null, number>();
+    for (const customer of query.data?.customers ?? []) {
+      const keys = customer.deviceContactLabels?.length ? customer.deviceContactLabels : [null];
+      for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [query.data?.customers]);
   const customers = useMemo(() => {
     const rows = filterCustomerList(query.data?.customers ?? [], search, appliedFilters);
-    return sortCustomerList(rows, appliedFilters);
-  }, [appliedFilters, query.data?.customers, search]);
+    return sortCustomerList(
+      contractStatus === 'UNCONTRACTED' && selectedGroups.length
+        ? rows.filter(row => row.deviceContactLabels?.length
+          ? row.deviceContactLabels.some(label => selectedGroups.includes(label))
+          : selectedGroups.includes(null))
+        : rows,
+      appliedFilters,
+    );
+  }, [appliedFilters, contractStatus, query.data?.customers, search, selectedGroups]);
   const countText = buildCustomerListCountText({
     visibleCount: customers.length,
     totalCount: query.data?.total ?? customers.length,
@@ -143,26 +160,50 @@ export function CustomersScreen() {
             <Stack gap="md" style={styles.listHeader}>
               <CustomerContractButtons value={contractStatus} onChange={setContractStatus} />
               {contractStatus === 'UNCONTRACTED' ? (
-                <Button label="휴대폰 연락처" size="sm" variant="secondary" onPress={() => router.push('/device-contacts')} />
+                <Button label="동기화" size="sm" variant="secondary" onPress={() => router.push('/device-contacts')} />
+              ) : (
+                <Inline wrap gap="xs" style={styles.topActions} testID="customers-top-actions">
+                  <Button
+                    label="고객 등록"
+                    size="sm"
+                    variant="action"
+                    onPress={() => router.push({ pathname: '/customers/new', params: { contractStatus } })}
+                    style={styles.topActionButton}
+                  />
+                  <Button
+                    label="고객 등록 발송"
+                    size="sm"
+                    variant="action"
+                    onPress={() => setRegistrationSendOpen(true)}
+                    style={styles.topActionButton}
+                    testID="customers-registration-send-button"
+                    accessibilityLabel="고객 등록 발송"
+                  />
+                </Inline>
+              )}
+              {contractStatus === 'UNCONTRACTED' ? (
+                <Stack gap="xs">
+                  <Button label="그룹 필터" size="sm" variant="secondary"
+                    accessibilityState={{ expanded: groupFilterOpen }}
+                    onPress={() => setGroupFilterOpen(previous => !previous)} />
+                  {groupFilterOpen ? (
+                    <Inline wrap gap="xs">
+                      <Button label="전체 그룹" size="sm" variant={!selectedGroups.length ? 'selected' : 'secondary'}
+                        onPress={() => setSelectedGroups([])} />
+                      {[...groupCounts].map(([group, count]) => {
+                        const checked = selectedGroups.includes(group);
+                        return <Button key={group === null ? 'ungrouped' : `group-${group}`}
+                          label={`${group ?? '그룹 미지정'} ${count.toLocaleString()}명`} size="sm"
+                          variant={checked ? 'selected' : 'secondary'}
+                          accessibilityRole="checkbox" accessibilityState={{ checked }}
+                          onPress={() => setSelectedGroups(previous => checked
+                            ? previous.filter(label => label !== group)
+                            : [...previous, group])} />;
+                      })}
+                    </Inline>
+                  ) : null}
+                </Stack>
               ) : null}
-              <Inline wrap gap="xs" style={styles.topActions} testID="customers-top-actions">
-                <Button
-                  label="고객 등록"
-                  size="sm"
-                  variant="action"
-                  onPress={() => router.push({ pathname: '/customers/new', params: { contractStatus } })}
-                  style={styles.topActionButton}
-                />
-                <Button
-                  label="고객 등록 발송"
-                  size="sm"
-                  variant="action"
-                  onPress={() => setRegistrationSendOpen(true)}
-                  style={styles.topActionButton}
-                  testID="customers-registration-send-button"
-                  accessibilityLabel="고객 등록 발송"
-                />
-              </Inline>
               <SearchControlRow
                 placeholder="이름 / 전화번호 검색"
                 value={searchDraft}

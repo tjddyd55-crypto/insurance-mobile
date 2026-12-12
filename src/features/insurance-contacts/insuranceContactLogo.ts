@@ -26,6 +26,13 @@ function insurerKey(name: string): string {
   return aliases[normalized] ?? normalized;
 }
 
+export function insuranceNewsletterLogo(name: string, sites: readonly InsurerSite[]): string | null {
+  const key = insurerKey(name);
+  if (!key || key === 'im라이프') return null;
+  const matches = sites.filter(item => item.isActive && insurerKey(item.name) === key);
+  return matches.length === 1 ? insurerLogoUrl(matches[0].logoPath) : null;
+}
+
 export function insuranceContactLogo(name: string, sites: readonly InsurerSite[]): string | null {
   const key = insurerKey(name.replace(/\s+일반\s*$/, ''));
   if (!key || key === 'im라이프') return null;
