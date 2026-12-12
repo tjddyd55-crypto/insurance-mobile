@@ -1,22 +1,39 @@
-name: Inspect previous Android runner timeout
+name: Publish verified ONE FC Android APK
 on:
   workflow_dispatch:
 permissions:
   actions: read
+  contents: write
 jobs:
-  lookup:
+  publish:
+    if: github.ref_name == 'release/onefc-store-diagnostics-20261212'
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
-      - name: Read final Gradle build phases
+      - name: Wait for APK verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh -R "$GITHUB_REPOSITORY" run watch 48958469115 --interval 30 --exit-status
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: one-fc-production-1.0.8-android
+          path: /tmp/publish
+          run-id: 48958469115
+          github-token: ${{ github.token }}
+      - name: Publish signed direct-install APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          curl -fsSL --max-time 25 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/150503708495/logs" > /tmp/ota.log
-          python - <<'PY'
-          import re
-          from pathlib import Path
-          log=re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', Path('/tmp/ota.log').read_text(errors='replace'))
-          lines = [line for line in log.splitlines() if "[RUN_GRADLEW]" in line and any(marker in line for marker in ("> Task", "FAILED", "Cancel", "BUILD SUCCESSFUL", "BUILD FAILED"))]
-          for line in lines[-16:]:
-              print('::notice title=Previous Gradle stage::'+line.split('[RUN_GRADLEW]',1)[1].strip()[:220])
-          PY
+          set -euo pipefail
+          git diff --exit-code 2df9722 HEAD -- . ':!*test*'
+          mv /tmp/publish/onefc.apk /tmp/publish/ONE-FC-1.0.8-android.apk
+          tag=android-1.0.8-contact-groups
+          if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fxq ONE-FC-1.0.8-android.apk; then exit 0; fi
+          gh release create "$tag" /tmp/publish/ONE-FC-1.0.8-android.apk --target "$(git rev-parse HEAD)" --prerelease --title "ONE FC Android 1.0.8 direct-install APK" --notes "Production channel native-production, runtime 1.0.8. Includes on-device contact groups."
+          gh release view "$tag" --json assets --jq '.assets[]|.url' | while read -r url; do
+            echo "::notice title=Download Production APK::$url"
+          done
