@@ -29,6 +29,7 @@ import {
 } from './deviceContactPermission';
 import {
   DEVICE_CONTACT_FILTER_LABELS,
+  contactFilterCounts, groupContactIds, UNGROUPED_CONTACTS,
   selectDeviceContacts,
 } from './deviceContactQuery';
 import { DEFAULT_DEVICE_CONTACT_FILTER } from './deviceContactTypes';
@@ -61,7 +62,7 @@ export function DeviceContactsScreen() {
     deviceContactStore.getSnapshot,
     deviceContactStore.getSnapshot,
   );
-  const { phase, loading, refreshing, errorMessage, refresh, requestAccess } = useDeviceContacts(
+  const { phase, loading, refreshing, errorMessage, refresh, requestAccess, comparison } = useDeviceContacts(
     user ? { id: user.id, gaId: user.gaId } : null,
     token,
   );
@@ -71,13 +72,48 @@ export function DeviceContactsScreen() {
   const [alreadyCustomerId, setAlreadyCustomerId] = useState<number | null>(null);
   const [candidateNotice, setCandidateNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const visible = useMemo(
-    () => selectDeviceContacts(snapshot.contacts, filter, query),
-    [filter, query, snapshot.contacts],
-  );
+  const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
+  const groups = comparison?.groups;
+  const contacts = snapshot.contacts;
+  const groupChoices = useMemo(() => {
+    if (!groups) return [];
+    const visibleIds = new Set(contacts.map(contact => contact.contactId));
+    const ungrouped = groupContactIds(contacts, groups, [UNGROUPED_CONTACTS]);
+    return [
+      ...groups.map(group => ({ id: group.id, name: group.name, count: new Set(group.contactIds.filter(id => visibleIds.has(id))).size })),
+      { id: UNGROUPED_CONTACTS, name: '그룹 미지정', count: ungrouped?.size ?? 0 },
+    ];
+  }, [contacts, groups]);
+  const visibleGroups = selectedGroups.filter(id => groupChoices.some(group => group.id === id));
+  const contactIds = groups ? groupContactIds(contacts, groups, visibleGroups) : null;
+  const scoped = contactIds ? contacts.filter(contact => contactIds.has(contact.contactId)) : contacts;
+  const counts = comparison ? contactFilterCounts(scoped) : null;
+  const canClassifyUnknown = Boolean(comparison && !snapshot.customerIndexTruncated);
+  const effectiveFilter = snapshot.customerIndexTruncated && filter === 'unregistered' ? 'all' : filter;
+  const visible = comparison ? selectDeviceContacts(scoped, effectiveFilter, query).filter(
+    contact => canClassifyUnknown || contact.matchState !== 'unregistered',
+  ) : [];
+  const importable = canClassifyUnknown ? visible.filter(contact =>
+    contact.matchState === 'unregistered' && Boolean(contact.displayName.trim() && contact.normalizedPhones[0]),
+  ) : [];
+  const groupControls = groups ? (
+    <Inline wrap>
+      <Button label="전체 그룹" size="sm" variant={!visibleGroups.length ? 'selected' : 'secondary'}
+        onPress={() => setSelectedGroups([])} />
+      {groupChoices.map(group => {
+        const checked = visibleGroups.includes(group.id);
+        return <Button key={group.id} label={`${group.name} ${group.count.toLocaleString()}건`} size="sm"
+          accessibilityRole="checkbox" accessibilityState={{ checked }}
+          variant={checked ? 'selected' : 'secondary'}
+          onPress={() => setSelectedGroups(previous => checked ? previous.filter(id => id !== group.id) : [...previous, group.id])} />;
+      })}
+    </Inline>
+  ) : comparison ? <AppText variant="caption" color="textSecondary">
+    {comparison.groupError ? '주소록 그룹을 읽지 못했습니다. 새로고침해 주세요.' : '그룹 조회에는 최신 Android 설치 파일이 필요합니다.'}
+  </AppText> : null;
   const selected = snapshot.contacts.find((contact) => contact.contactId === selectedId) ?? null;
   const emptyMessage = deviceContactEmptyMessage({
-    filter,
+    filter: effectiveFilter,
     query,
     totalContacts: snapshot.contacts.length,
     visibleCount: visible.length,
@@ -101,7 +137,8 @@ export function DeviceContactsScreen() {
   };
 
   const registerSelected = () => {
-    if (!selected) {
+    if (!selected || !comparison || snapshot.customerIndexTruncated) {
+      setActionError("고객 대조가 완료된 뒤 등록해 주세요.");
       return;
     }
     const fresh = deviceContactStore.rematchContact(selected.contactId) ?? selected;
@@ -127,10 +164,8 @@ export function DeviceContactsScreen() {
         showBack
         rightAction={<Button label="새로고침" size="sm" variant="ghost" onPress={() => void refresh('manual')} />}
       />
-      {token && visible.some((contact) => contact.matchState === 'unregistered') ? (
-        <Button label="연락처 가져오기" onPress={() => setImportCandidates(visible.filter(
-          (contact) => contact.matchState === 'unregistered' && Boolean(contact.displayName.trim() && contact.normalizedPhones[0]),
-        ))} />
+      {token && importable.length ? (
+        <Button label="연락처 가져오기" onPress={() => setImportCandidates(importable)} />
       ) : null}
       {token && importCandidates ? <DeviceContactImportModal contacts={importCandidates} token={token}
         onClose={() => setImportCandidates(null)} onImported={() => {
@@ -143,9 +178,11 @@ export function DeviceContactsScreen() {
           loading={loading}
           refreshing={refreshing}
           errorMessage={errorMessage ?? actionError}
-          contacts={snapshot.contacts}
+          contacts={comparison ? snapshot.contacts : []}
+          counts={counts}
+          groupControls={groupControls}
           visible={visible}
-          filter={filter}
+          filter={effectiveFilter}
           query={query}
           truncated={snapshot.customerIndexTruncated}
           cacheFailed={snapshot.cacheWrite === 'failed'}
@@ -195,6 +232,8 @@ function ContactsBody(props: {
   refreshing: boolean;
   errorMessage: string | null;
   contacts: DeviceContactRecord[];
+  counts: ReturnType<typeof contactFilterCounts> | null;
+  groupControls: React.ReactNode;
   visible: DeviceContactRecord[];
   filter: DeviceContactFilter;
   query: string;
@@ -211,7 +250,7 @@ function ContactsBody(props: {
 }) {
   const theme = useAppTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  if (props.phase === 'checking' || (props.loading && props.contacts.length === 0 && props.phase === 'granted')) {
+  if (props.phase === 'checking' || ((props.loading || props.refreshing) && !props.counts && props.phase === 'granted')) {
     return <LoadingState message="연락처를 불러오는 중…" />;
   }
   if (contactsPermissionPanelModel(props.phase)) {
@@ -235,6 +274,8 @@ function ContactsBody(props: {
       ListHeaderComponent={
         <ContactListHeader
           filter={props.filter}
+          counts={props.counts}
+          groupControls={props.groupControls}
           query={props.query}
           truncated={props.truncated}
           cacheFailed={props.cacheFailed}
@@ -250,6 +291,8 @@ function ContactsBody(props: {
 }
 
 function ContactListHeader(props: {
+  counts: ReturnType<typeof contactFilterCounts> | null;
+  groupControls: React.ReactNode;
   filter: DeviceContactFilter;
   query: string;
   truncated: boolean;
@@ -268,11 +311,13 @@ function ContactListHeader(props: {
         onSubmit={() => undefined}
         showSearchButton={false}
       />
+      {props.groupControls}
       <Inline wrap>
         {FILTERS.map((filter) => (
           <Button
             key={filter}
-            label={DEVICE_CONTACT_FILTER_LABELS[filter]}
+            label={`${DEVICE_CONTACT_FILTER_LABELS[filter]} ${props.counts && !(props.truncated && filter === "unregistered") ? props.counts[filter].toLocaleString() : "—"}`}
+            disabled={props.truncated && filter === "unregistered"}
             size="sm"
             variant={props.filter === filter ? 'selected' : 'secondary'}
             onPress={() => props.onFilterChange(filter)}
@@ -281,7 +326,7 @@ function ContactListHeader(props: {
       </Inline>
       {props.truncated ? (
         <AppText variant="caption" color="textSecondary">
-          고객 대조는 서버가 한 번에 내려주는 범위까지입니다. 그 밖 고객은 미등록으로 보일 수 있습니다.
+          고객 대조 범위를 초과하여 미등록 건수와 가져오기를 표시할 수 없습니다.
         </AppText>
       ) : null}
       {props.cacheFailed ? (

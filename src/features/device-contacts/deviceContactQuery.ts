@@ -55,3 +55,25 @@ export function selectDeviceContacts(
     (contact) => contactMatchesFilter(contact, filter) && contactMatchesQuery(contact, rawQuery),
   );
 }
+
+export const UNGROUPED_CONTACTS = 'ungrouped';
+
+export function groupContactIds(
+  contacts: readonly Pick<DeviceContactRecord, 'contactId'>[],
+  groups: readonly { id: string; contactIds: string[] }[],
+  selected: readonly string[],
+): Set<string> | null {
+  if (!selected.length) return null;
+  const grouped = new Set(groups.flatMap(group => group.contactIds));
+  const ids = new Set(groups.filter(group => selected.includes(group.id)).flatMap(group => group.contactIds));
+  if (selected.includes(UNGROUPED_CONTACTS)) {
+    for (const contact of contacts) if (!grouped.has(contact.contactId)) ids.add(contact.contactId);
+  }
+  return ids;
+}
+
+export function contactFilterCounts(contacts: readonly Pick<DeviceContactRecord, 'matchState'>[]) {
+  const counts = { all: contacts.length, customer: 0, unregistered: 0, duplicate: 0 };
+  for (const contact of contacts) counts[contact.matchState]++;
+  return counts;
+}

@@ -1,5 +1,5 @@
 import { buildDeviceContactRecords, customerPhoneRefs, resolveMatchState } from '../deviceContactMatch';
-import { selectDeviceContacts, sortDeviceContacts } from '../deviceContactQuery';
+import { contactFilterCounts, groupContactIds, selectDeviceContacts, sortDeviceContacts, UNGROUPED_CONTACTS } from '../deviceContactQuery';
 import { DEVICE_CONTACT_PHONE_EXCLUSION_POLICY } from '../phoneMatchKey';
 import type { CustomerPhoneRef, DeviceContactDraft } from '../deviceContactTypes';
 
@@ -87,4 +87,22 @@ describe('device contact matching', () => {
     expect(records.some((row) => row.matchState === 'customer' || row.matchState === 'duplicate')).toBe(true);
     expect(elapsed).toBeLessThan(1500);
   });
+});
+
+it('counts contacts within the union of selected groups without double counting overlapping members', () => {
+  const contacts = [
+    { contactId: '1', matchState: 'customer' },
+    { contactId: '2', matchState: 'unregistered' },
+    { contactId: '3', matchState: 'duplicate' },
+  ] as const;
+  const groups = [
+    { id: 'family', contactIds: ['1', '2'] },
+    { id: 'work', contactIds: ['2'] },
+  ];
+  const ids = groupContactIds(contacts, groups, ['family', 'work']);
+  expect(contactFilterCounts(contacts.filter(contact => ids?.has(contact.contactId)))).toEqual({
+    all: 2, customer: 1, unregistered: 1, duplicate: 0,
+  });
+  expect(groupContactIds(contacts, groups, [UNGROUPED_CONTACTS])).toEqual(new Set(['3']));
+  expect(groupContactIds(contacts, groups, [])).toBeNull();
 });
