@@ -26,6 +26,7 @@ jobs:
           APP_VARIANT: production
           EXPO_PUBLIC_APP_ENV: production
           OTA_RUNTIME: '1.0.8'
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a
         run: |
           set -euo pipefail
           git diff --exit-code 2df9722 HEAD -- . ':!.github/workflows/native-production-build.yml'
@@ -40,6 +41,7 @@ jobs:
           grep -Fi 'certificate SHA-256 digest: a2d4f979b1e793d0a881b25439fb96ac13523cce90266460a31920801e450bee' /tmp/onefc-certs.txt
           "$tools_bin/aapt" dump badging /tmp/onefc.apk > /tmp/onefc-badging.txt
           grep -F "package: name='com.onefc.app' versionCode='18' versionName='1.0.8'" /tmp/onefc-badging.txt
+          grep -F "native-code: 'arm64-v8a'" /tmp/onefc-badging.txt
           "$tools_bin/aapt" dump permissions /tmp/onefc.apk > /tmp/onefc-permissions.txt
           grep -F 'android.permission.READ_CONTACTS' /tmp/onefc-permissions.txt
           ! grep -Fq 'android.permission.WRITE_CONTACTS' /tmp/onefc-permissions.txt
