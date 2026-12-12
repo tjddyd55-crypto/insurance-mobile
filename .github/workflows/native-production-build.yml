@@ -8,7 +8,7 @@ jobs:
   publish:
     if: github.ref_name == 'release/onefc-store-diagnostics-20261212'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - name: Wait for APK verification
         id: verified
@@ -17,7 +17,7 @@ jobs:
         run: |
           while true; do
             unfinished=0
-            for run in 48958469115 48961366092; do
+            for run in 48964101792; do
               state=$(gh -R "$GITHUB_REPOSITORY" run view "$run" --json status,conclusion)
               if [[ $(jq -r .conclusion <<<"$state") == success ]]; then
                 echo "run_id=$run" >> "$GITHUB_OUTPUT"
@@ -34,7 +34,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
-          name: one-fc-production-1.0.8-android
+          name: one-fc-contact-sync-production-1.0.8-android
           path: /tmp/publish
           run-id: ${{ steps.verified.outputs.run_id }}
           github-token: ${{ github.token }}
@@ -43,11 +43,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git diff --exit-code 2df9722 HEAD -- . ':!*test*'
+          git diff --exit-code 6cd5662 HEAD -- .
           mv /tmp/publish/onefc.apk /tmp/publish/ONE-FC-1.0.8-android.apk
-          tag=android-1.0.8-contact-groups
+          tag=android-1.0.8-contact-sync
           if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fxq ONE-FC-1.0.8-android.apk; then exit 0; fi
-          gh release create "$tag" /tmp/publish/ONE-FC-1.0.8-android.apk --target "$(git rev-parse HEAD)" --prerelease --title "ONE FC Android 1.0.8 direct-install APK" --notes "Production channel native-production, runtime 1.0.8. Includes on-device contact groups."
+          gh release create "$tag" /tmp/publish/ONE-FC-1.0.8-android.apk --target "$(git rev-parse HEAD)" --prerelease --title "ONE FC Android 1.0.8 direct-install APK" --notes "Production channel native-production, runtime 1.0.8. Includes on-device contact group sync and insurer newsletter logos."
           gh release view "$tag" --json assets --jq '.assets[]|.url' | while read -r url; do
             echo "::notice title=Download Production APK::$url"
           done
