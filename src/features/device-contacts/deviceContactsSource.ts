@@ -1,5 +1,6 @@
+import { readAndroidContactGroups, type DeviceContactGroup } from '../../../modules/onefc-contact-groups/src';
 import { Platform } from 'react-native';
-import { Contact, ContactField, ContactsSortOrder, getPermissionsAsync, requestPermissionsAsync } from 'expo-contacts';
+import { Contact, Group, ContactField, ContactsSortOrder, getPermissionsAsync, requestPermissionsAsync } from 'expo-contacts';
 
 import type { ContactsPermissionSnapshot, ContactsPermissionStatus } from './deviceContactPermission';
 import type { DeviceContactDraft } from './deviceContactTypes';
@@ -136,4 +137,14 @@ export async function readDeviceAddressBook(): Promise<DeviceContactDraft[]> {
     await yieldToUi();
   }
   return drafts;
+}
+
+export async function readDeviceContactGroups(): Promise<DeviceContactGroup[] | null> {
+  if (Platform.OS === 'android') return readAndroidContactGroups();
+  if (Platform.OS !== 'ios') return null;
+  const groups = await Group.getAll();
+  return Promise.all(groups.map(async group => {
+    const [name, contacts] = await Promise.all([group.getName(), group.getContacts()]);
+    return { id: group.id, name: name?.trim() || '이름 없는 그룹', contactIds: contacts.map(contact => contact.id) };
+  }));
 }

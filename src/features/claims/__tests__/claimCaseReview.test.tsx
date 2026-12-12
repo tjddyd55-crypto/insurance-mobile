@@ -79,8 +79,8 @@ test("renders one inline signature pad per person and opens the existing PDF vie
     </SafeAreaProvider>,
   );
   await ui.findByText("청구 정보를 저장했습니다.");
-  await waitFor(() => expect(ui.getByRole("button", { name: "비대면서명" })).toBeEnabled());
-  fireEvent.press(ui.getByRole("button", { name: "대면서명" }));
+  await waitFor(() => expect(ui.getByRole("radio", { name: "비대면서명" })).toBeEnabled());
+  fireEvent.press(ui.getByRole("radio", { name: "대면서명" }));
   await waitFor(() => expect(ui.getByRole("button", { name: "대면 서명 입력 영역" })).toBeEnabled());
   fireEvent.press(ui.getByRole("button", { name: "대면 서명 입력 영역" }));
   expect(ui.getAllByText("대면 서명 입력 영역")).toHaveLength(1);
@@ -117,6 +117,7 @@ test("opens a fresh draft for attachments and reuses it for signing and PDF gene
   const request = { id: 56, companyName: "테스트 보험사", generated: false, insuranceCompanyId: 78 };
   let selected = false;
   let attached = false;
+  const uploaded = { id: "test-file", fileName: "test.pdf", contentType: "application/pdf" };
   const api = jest.mocked(apiRequest);
   api.mockClear();
   api.mockImplementation(async (path, options) => {
@@ -124,7 +125,15 @@ test("opens a fresh draft for attachments and reuses it for signing and PDF gene
       { id: 78, companyName: "테스트 보험사", companyType: "life", ready: true, reason: "" },
       { id: 90, companyName: "미설정 보험사", companyType: "life", ready: false, reason: "동의서 양식 없음" },
     ] } as never;
-    if (path.endsWith("/app-requests")) return { requests: [] } as never;
+    if (path === "/api/insurance-claim/customers/34/app-requests") return { requests: [{
+      id: 3, title: "합성 접수", submittedAt: "2026-12-12T01:00:00.000Z", files: [
+        { id: 41, fileName: "고객A.pdf", contentType: "application/pdf" },
+        { id: 42, fileName: "고객B.pdf", contentType: "application/pdf" },
+      ],
+    }] } as never;
+    if (path === "/api/insurance-claim/cases/12/attachments/import-app") return {
+      case: { ...created, requests: [request], attachments: [uploaded] }, added: 2, skipped: [],
+    } as never;
     if (path === "/api/insurance-claim/cases" && options?.method === "POST") return { case: created } as never;
     if (path === "/api/insurance-claim/cases/12/companies") selected = true;
     if (path === "/api/insurance-claim/cases/12/signature-status") return { requests: selected ? [{
@@ -138,7 +147,7 @@ test("opens a fresh draft for attachments and reuses it for signing and PDF gene
     }
     if (path.startsWith("/api/insurance-claim/cases/12")) return { case: {
       ...created, requests: selected ? [request] : [],
-      attachments: attached ? [{ id: "test-file", fileName: "test.pdf", contentType: "application/pdf" }] : [],
+      attachments: attached ? [uploaded] : [],
     } } as never;
     throw new Error(`Unexpected API request: ${path}`);
   });
@@ -155,18 +164,27 @@ test("opens a fresh draft for attachments and reuses it for signing and PDF gene
       <ClaimCaseEditor record={record} token="synthetic-token" onClose={jest.fn()} />
     </QueryClientProvider></DesignSystemProvider></SafeAreaProvider>,
   );
-  expect(await ui.findByRole("button", { name: "미설정 보험사" })).toBeDisabled();
-  const attachment = ui.getByRole("button", { name: "사진·PDF 선택" });
+  expect(await ui.findByRole("checkbox", { name: "미설정 보험사" })).toBeDisabled();
+  expect(ui.getByRole("radio", { name: "대면서명" })).toBeChecked();
+  const attachment = ui.getByRole("button", { name: "PDF 파일 선택" });
   expect(attachment).toBeEnabled();
   fireEvent.press(attachment);
   await waitFor(() => expect(attachment).toBeEnabled());
   expect(api).not.toHaveBeenCalledWith("/api/insurance-claim/cases", expect.objectContaining({ method: "POST" }));
-  fireEvent.press(ui.getByRole("button", { name: "테스트 보험사" }));
-  fireEvent.press(ui.getByRole("button", { name: "비대면서명" }));
+  fireEvent.press(ui.getByRole("checkbox", { name: "테스트 보험사" }));
+  fireEvent.press(ui.getByRole("radio", { name: "비대면서명" }));
+  fireEvent.press(ui.getByRole("button", { name: "비대면 서명 링크 공유" }));
   await waitFor(() => expect(share).toHaveBeenCalledWith({ message: "https://example.test/claim-sign/test-link" }));
   await waitFor(() => expect(attachment).toBeEnabled());
   fireEvent.press(attachment);
   expect(await ui.findByText("test.pdf")).toBeTruthy();
+  fireEvent.press(ui.getByRole("button", { name: "고객앱 청구 첨부파일 가져오기" }));
+  fireEvent.press(await ui.findByRole("checkbox", { name: "고객A.pdf · application/pdf" }));
+  fireEvent.press(ui.getByRole("checkbox", { name: "고객B.pdf · application/pdf" }));
+  fireEvent.press(ui.getByRole("button", { name: "선택 파일 2개 추가" }));
+  expect(await ui.findByText("고객앱 파일 2개 추가")).toBeTruthy();
+  expect(api).toHaveBeenCalledWith("/api/insurance-claim/cases/12/attachments/import-app",
+    expect.objectContaining({ method: "POST", body: JSON.stringify({ fileIds: [41, 42] }) }));
   await waitFor(() => expect(ui.getByRole("button", { name: "PDF 생성" })).toBeEnabled());
   fireEvent.press(ui.getByRole("button", { name: "PDF 생성" }));
   expect(await ui.findByRole("button", { name: "첨부 포함 전체 저장" })).toBeTruthy();

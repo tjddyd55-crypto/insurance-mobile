@@ -56,7 +56,12 @@ export function DeviceContactImportModal({ contacts, token, onClose, onImported 
           </>
         ) : (
           <>
-            {!review ? <AppText>선택 {selected.length} / 100건</AppText> : null}
+            {!review ? <>
+              <AppText>선택 {selected.length} / 100건</AppText>
+              <Button label={contacts.length > 100 ? '처음 100건 선택' : '전체 선택'} size="sm"
+                onPress={() => setSelected(contacts.slice(0, 100).map(contact => contact.contactId))} />
+              <Button label="선택 해제" size="sm" disabled={!selected.length} onPress={() => setSelected([])} />
+            </> : null}
             {(review ? approved : contacts).map((contact) => {
               const checked = selected.includes(contact.contactId);
               const label = `${contact.displayName} · ${contact.normalizedPhones[0]}`;

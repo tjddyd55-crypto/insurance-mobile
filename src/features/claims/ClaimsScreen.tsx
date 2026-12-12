@@ -1,5 +1,5 @@
 import { AgentClaimHistory } from "./AgentClaimHistory";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
   Linking,
@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import * as Clipboard from "../clipboard/copyFeedback";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useAuth } from "../../auth/AuthProvider";
 import { resolveApiUrl } from "../../api/client";
 import { ClaimCaseEditor } from "./ClaimCaseEditor";
@@ -82,12 +82,14 @@ export function ClaimsScreen({
     initialCustomerId,
   );
   const [editor, setEditor] = useState<Awaited<ReturnType<typeof openClaimEntry>>["case"] | null>(null);
+  const newEntryGeneration = useRef(0);
   const openEditor = useMutation({
-    mutationFn: (entry: ClaimEntry) => {
+    mutationFn: async (entry: ClaimEntry) => {
       if (!token) throw new Error("로그인이 필요합니다.");
-      return openClaimEntry(token, entry);
+      const generation = newEntryGeneration.current;
+      return { ...await openClaimEntry(token, entry), generation };
     },
-    onSuccess: (result) => setEditor(result.case),
+    onSuccess: (result) => { if (result.generation === newEntryGeneration.current) setEditor(result.case); },
   });
   const [status, setStatus] = useState<ClaimStatus | "">("");
   const [picker, setPicker] = useState(false);
@@ -103,6 +105,20 @@ export function ClaimsScreen({
   const [detailActionError, setDetailActionError] = useState("");
   const [detailActionNotice, setDetailActionNotice] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
+  const clearNewClaimEntry = useCallback(() => {
+    newEntryGeneration.current++;
+    setEditor(null);
+    setCustomerId(initialCustomerId);
+    setPicker(false);
+    setNewClaimPicker(false);
+    setSearch("");
+    setSubmittedSearch("");
+  }, [initialCustomerId]);
+  useFocusEffect(useCallback(() => {
+    if (mode !== "new") return;
+    clearNewClaimEntry();
+    return clearNewClaimEntry;
+  }, [mode, clearNewClaimEntry]));
   useEffect(() => {
     if (!picker || !search.trim()) return;
     const timer = setTimeout(() => setSubmittedSearch(search.trim()), 250);
@@ -286,11 +302,12 @@ export function ClaimsScreen({
     <View style={styles.root}>
       {editor && token ? (
         <ClaimCaseEditor key={editor.id} record={editor} token={token} customerSummary={customer?.id === editor.customerId ? customer : undefined} onClose={() => {
-          setEditor(null);
+          if (mode === "new") clearNewClaimEntry();
+          else setEditor(null);
           void client.invalidateQueries({ queryKey: ["insurance-claim-cases"] });
         }} onHistory={() => {
-          setEditor(null);
-          setCustomerId(editor.customerId);
+          if (mode === "new") clearNewClaimEntry();
+          else { setEditor(null); setCustomerId(editor.customerId); }
           void client.invalidateQueries({ queryKey: ["insurance-claim-cases"] });
         }} />
       ) : null}
@@ -494,7 +511,7 @@ export function ClaimsScreen({
         fixed={Boolean(initialCustomerId) || newClaimPicker}
         onSearchChange={(value) => { setSearch(value); setSubmittedSearch(""); }}
         onRegister={newClaimPicker ? () => { setPicker(false); router.push("/customers/new"); } : undefined}
-        onClose={() => setPicker(false)}
+        onClose={() => { setPicker(false); setSearch(""); setSubmittedSearch(""); }}
         onSelect={(id) => {
           setCustomerId(id);
           setPicker(false);

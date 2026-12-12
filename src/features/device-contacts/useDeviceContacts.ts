@@ -5,7 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { loadCustomerPhoneIndex } from './deviceContactCustomerIndex';
 import { resolveContactsPermissionPhase, type ContactsPermissionPhase } from './deviceContactPermission';
 import { deviceContactStore } from './deviceContactSession';
-import { readContactsPermission, readDeviceAddressBook, requestContactsPermission } from './deviceContactsSource';
+import { readContactsPermission, readDeviceAddressBook, readDeviceContactGroups, requestContactsPermission } from './deviceContactsSource';
 
 export function deviceContactAccountKey(user: { id: string; gaId: number | null }): string {
   return `u:${user.id}|ga:${user.gaId ?? 0}`;
@@ -26,6 +26,7 @@ export function useDeviceContacts(
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [comparison, setComparison] = useState<{ accountKey: string; groups: Awaited<ReturnType<typeof readDeviceContactGroups>>; groupError: boolean } | null>(null);
   const requestId = useRef(0);
   const focused = useRef(false);
   const loadedAccount = useRef<string | null>(null);
@@ -42,6 +43,7 @@ export function useDeviceContacts(
       setRefreshing(true);
     }
     setErrorMessage(null);
+    setComparison(null);
     try {
       const permission = await readContactsPermission();
       if (requestId.current !== currentRequest) {
@@ -52,9 +54,10 @@ export function useDeviceContacts(
       if (nextPhase !== 'granted') {
         return;
       }
-      const [raw, index] = await Promise.all([
+      const [raw, index, groupResult] = await Promise.all([
         readDeviceAddressBook(),
         loadCustomerPhoneIndex(token),
+        readDeviceContactGroups().then(groups => ({ groups, groupError: false }), () => ({ groups: null, groupError: true })),
       ]);
       if (requestId.current !== currentRequest) {
         return;
@@ -65,6 +68,7 @@ export function useDeviceContacts(
         customers: index.customers,
         customerIndexTruncated: index.truncated,
       });
+      setComparison({ accountKey, ...groupResult });
     } catch {
       if (requestId.current === currentRequest) {
         setErrorMessage('연락처를 불러오지 못했습니다.');
@@ -116,5 +120,5 @@ export function useDeviceContacts(
     return () => subscription.remove();
   }, [refresh]);
 
-  return { phase, loading, refreshing, errorMessage, refresh, requestAccess };
+  return { phase, loading, refreshing, errorMessage, refresh, requestAccess, comparison: comparison?.accountKey === accountKey ? comparison : null };
 }

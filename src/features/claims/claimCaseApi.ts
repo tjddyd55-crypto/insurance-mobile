@@ -10,7 +10,7 @@ export type CommonData = {
   claimData: Record<string, string>;
   paymentData: Record<string, string>;
 };
-export type Attachment = { id: string; fileName: string; contentType: string; rotation?: number };
+export type Attachment = { id: string; fileName: string; contentType: string; rotation?: number; customerFileId?: number };
 export type Request = { id: number; insuranceCompanyId: number; companyName: string | null; generated: boolean };
 export type ClaimCase = {
   id: number;
