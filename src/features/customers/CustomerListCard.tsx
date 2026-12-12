@@ -64,6 +64,11 @@ export function CustomerListCard({
             <AppText variant="body" color="textSecondary" numberOfLines={1}>
               {customer.phone ? formatCustomerPhone(customer.phone) : '연락처 없음'}
             </AppText>
+            {customer.contractStatus === 'UNCONTRACTED' && customer.deviceContactLabels?.length ? (
+              <AppText variant="helper" color="textSecondary" numberOfLines={2}>
+                {customer.deviceContactLabels.join(' · ')}
+              </AppText>
+            ) : null}
             <AppText variant="helper" color="textSecondary" numberOfLines={1}>
               상령일: {customer.nextAgeDate?.slice(0, 10) || '—'}
             </AppText>

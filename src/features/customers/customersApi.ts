@@ -48,6 +48,7 @@ function requireToken(token: string | null): string {
 export type ListCustomersOptions = {
   contractStatus?: CustomerContractStatus;
   limit?: number;
+  offset?: number;
   consultationStatus?: 'none' | 'has' | 'no_since';
   noConsultationSince?: string;
   inflowSource?: string;
@@ -55,6 +56,7 @@ export type ListCustomersOptions = {
 };
 
 function appendListCustomersQuery(params: URLSearchParams, options: ListCustomersOptions) {
+  if (options.offset != null) params.set('offset', String(options.offset));
   if (options.contractStatus) params.set('contractStatus', options.contractStatus);
   if (options.limit != null) {
     params.set('limit', String(options.limit));
@@ -91,6 +93,19 @@ export async function listCustomers(
     token: requireToken(token),
   });
   return normalizeCustomerListResponse(body);
+}
+
+export async function listCustomerManagementRows(token: string | null, options: ListCustomersOptions): Promise<ListCustomersResult> {
+  if (options.contractStatus !== 'UNCONTRACTED') return listCustomers(token, options);
+  let offset = 0;
+  let page = await listCustomers(token, { ...options, offset });
+  const customers = new Map(page.customers.map(customer => [customer.id, customer]));
+  while (page.nextOffset !== undefined && page.nextOffset > offset) {
+    offset = page.nextOffset;
+    page = await listCustomers(token, { ...options, offset });
+    for (const customer of page.customers) customers.set(customer.id, customer);
+  }
+  return { customers: [...customers.values()], total: page.total };
 }
 
 export async function getCustomerRegistrationLink(token: string | null): Promise<string> {
