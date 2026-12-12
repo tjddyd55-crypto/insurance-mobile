@@ -24,20 +24,13 @@ jobs:
           OTA_RUNTIME: '1.0.8'
         run: |
           set -euo pipefail
-          git diff --exit-code HEAD^ HEAD -- . ':!.github/workflows/native-production-build.yml'
+          git diff --exit-code 2df9722 HEAD -- . ':!.github/workflows/native-production-build.yml'
           npx expo config --json >/tmp/onefc-config.json
           node scripts/otaWorkflow.mjs assert-runtime /tmp/onefc-config.json
           jq -e '.android.package == "com.onefc.app" and (.android.permissions | index("android.permission.READ_CONTACTS") != null)' /tmp/onefc-config.json
           jq '.build["production-sideload"] = {extends:"production",distribution:"internal",environment:"production",android:{buildType:"apk",credentialsSource:"remote"}}' eas.json >/tmp/eas-apk.json
           mv /tmp/eas-apk.json eas.json
-          npx --yes eas-cli@16 build --platform android --profile production-sideload --non-interactive --wait --json > /tmp/onefc-apk-result.json
-          result=$(jq -c 'if type=="array" then .[0] else . end' /tmp/onefc-apk-result.json)
-          id=$(jq -er '.id' <<<"$result")
-          echo "::notice title=APK build ID::$id"
-          npx --yes eas-cli@16 build:view "$id" --json > /tmp/onefc-apk-view.json
-          jq -e '.status=="FINISHED" and .runtimeVersion=="1.0.8" and .channel=="native-production"' /tmp/onefc-apk-view.json
-          artifact=$(jq -er '.artifacts.applicationArchiveUrl // .artifacts.buildUrl' /tmp/onefc-apk-view.json)
-          curl -fLsS "$artifact" -o /tmp/onefc.apk
+          npx --yes eas-cli@16 build --platform android --profile production-sideload --local --non-interactive --output /tmp/onefc.apk
           tools_bin=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
           "$tools_bin/apksigner" verify --print-certs /tmp/onefc.apk > /tmp/onefc-certs.txt
           grep -Fi 'certificate SHA-256 digest: a2d4f979b1e793d0a881b25439fb96ac13523cce90266460a31920801e450bee' /tmp/onefc-certs.txt
@@ -49,7 +42,13 @@ jobs:
           mkdir /tmp/onefc-dex
           unzip -q /tmp/onefc.apk 'classes*.dex' -d /tmp/onefc-dex
           grep -aFl 'expo/modules/onefccontactgroups/OnefcContactGroupsModule' /tmp/onefc-dex/classes*.dex >/dev/null
+          "$tools_bin/aapt" dump xmltree /tmp/onefc.apk AndroidManifest.xml >/tmp/onefc-manifest.txt
+          grep -F native-production /tmp/onefc-manifest.txt
           unzip -p /tmp/onefc.apk assets/index.android.bundle >/tmp/onefc-bundle
           grep -aFq 'https://insurance-production-7bd8.up.railway.app' /tmp/onefc-bundle
-          echo "::notice title=Verified Production APK::$artifact"
           echo "::notice title=APK SHA256::$(sha256sum /tmp/onefc.apk | cut -d' ' -f1)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: one-fc-production-1.0.8-android
+          path: /tmp/onefc.apk
+          if-no-files-found: error
