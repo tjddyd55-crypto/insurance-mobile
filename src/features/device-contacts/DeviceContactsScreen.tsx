@@ -14,6 +14,8 @@ import { SearchControlRow } from '../../components/SearchControlRow';
 import {
   AppText,
   Badge,
+  ModalShell,
+  TextField,
   Button,
   Inline,
   Stack,
@@ -22,6 +24,7 @@ import {
   Screen,
 } from '../../design-system';
 import { DeviceContactDetailModal } from './DeviceContactDetailModal';
+import { buildDeviceGroupChoices, matchesDeviceGroupName } from './deviceContactGroupChoices';
 import { DeviceContactsPermissionPanel } from './DeviceContactsPermissionPanel';
 import {
   contactsPermissionPanelModel,
@@ -30,7 +33,7 @@ import {
 } from './deviceContactPermission';
 import {
   DEVICE_CONTACT_FILTER_LABELS,
-  contactFilterCounts, groupContactIds, UNGROUPED_CONTACTS,
+  contactFilterCounts, groupContactIds,
   selectDeviceContacts,
 } from './deviceContactQuery';
 import { DEFAULT_DEVICE_CONTACT_FILTER } from './deviceContactTypes';
@@ -70,17 +73,11 @@ export function DeviceContactsScreen() {
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
   const groups = comparison?.groups;
   const contacts = useMemo(() => snapshot.contacts.filter(contact => contact.normalizedPhones.length), [snapshot.contacts]);
-  const groupChoices = useMemo(() => {
-    if (!groups) return [];
-    const visibleIds = new Set(contacts.map(contact => contact.contactId));
-    const ungrouped = groupContactIds(contacts, groups, [UNGROUPED_CONTACTS]);
-    return [
-      ...groups.map(group => ({ id: group.id, name: group.name, count: new Set(group.contactIds.filter(id => visibleIds.has(id))).size })),
-      { id: UNGROUPED_CONTACTS, name: '그룹 미지정', count: ungrouped?.size ?? 0 },
-    ];
-  }, [contacts, groups]);
+  const [groupFilterOpen, setGroupFilterOpen] = useState(false);
+  const [groupSearch, setGroupSearch] = useState('');
+  const groupChoices = useMemo(() => groups ? buildDeviceGroupChoices(contacts, groups) : [], [contacts, groups]);
   const visibleGroups = selectedGroups.filter(id => groupChoices.some(group => group.id === id));
-  const contactIds = groups ? groupContactIds(contacts, groups, visibleGroups) : null;
+  const contactIds = groups ? groupContactIds(contacts, groupChoices, visibleGroups) : null;
   const scoped = contactIds ? contacts.filter(contact => contactIds.has(contact.contactId)) : contacts;
   const counts = comparison ? contactFilterCounts(scoped.map(contact => ({ matchState: contact.matchedCustomerIds.length ? 'customer' : 'unregistered' }))) : null;
   const canClassifyUnknown = Boolean(comparison && !snapshot.customerIndexTruncated);
@@ -91,17 +88,8 @@ export function DeviceContactsScreen() {
     return effectiveFilter === 'all' || (effectiveFilter === 'customer' ? existing : !existing);
   }) : [];
   const groupControls = groups ? (
-    <Inline wrap>
-      <Button label="전체 그룹" size="sm" variant={!visibleGroups.length ? 'selected' : 'secondary'}
-        onPress={() => setSelectedGroups([])} />
-      {groupChoices.map(group => {
-        const checked = visibleGroups.includes(group.id);
-        return <Button key={group.id} label={`${group.name} ${group.count.toLocaleString()}건`} size="sm"
-          accessibilityRole="checkbox" accessibilityState={{ checked }}
-          variant={checked ? 'selected' : 'secondary'}
-          onPress={() => setSelectedGroups(previous => checked ? previous.filter(id => id !== group.id) : [...previous, group.id])} />;
-      })}
-    </Inline>
+    <Button label={`그룹 선택: ${visibleGroups.length ? `${visibleGroups.length}개 그룹 선택` : '전체 그룹'} ▾`}
+      variant="secondary" onPress={() => { setGroupSearch(''); setGroupFilterOpen(true); }} />
   ) : comparison ? <AppText variant="caption" color="textSecondary">
     {comparison.groupError ? '주소록 그룹을 읽지 못했습니다. 새로고침해 주세요.' : '그룹 조회에는 최신 Android 설치 파일이 필요합니다.'}
   </AppText> : null;
@@ -178,6 +166,20 @@ export function DeviceContactsScreen() {
           }}
         />
       </Screen>
+      <ModalShell open={groupFilterOpen} title="그룹 필터" onRequestClose={() => setGroupFilterOpen(false)}>
+        <Stack gap="sm">
+          <TextField placeholder="그룹명 검색" value={groupSearch} onChangeText={setGroupSearch} />
+          <Button label="전체 그룹" variant={!visibleGroups.length ? 'selected' : 'secondary'}
+            onPress={() => setSelectedGroups([])} />
+          {groupChoices.filter(group => matchesDeviceGroupName(group.name, groupSearch)).map(group => {
+            const checked = visibleGroups.includes(group.id);
+            return <Button key={group.id} label={`${group.name} · ${group.contactIds.length.toLocaleString()}명`}
+              accessibilityRole="checkbox" accessibilityState={{ checked }} variant={checked ? 'selected' : 'secondary'}
+              onPress={() => setSelectedGroups(previous => checked ? previous.filter(id => id !== group.id) : [...previous, group.id])} />;
+          })}
+          <Button label="완료" onPress={() => setGroupFilterOpen(false)} />
+        </Stack>
+      </ModalShell>
       <DeviceContactDetailModal
         contact={selected}
         customers={snapshot.customers}

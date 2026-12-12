@@ -580,14 +580,12 @@ function makeStyles(theme: AppTheme, windowWidth: number) {
       gap: theme.spacing.xs,
     },
     gridLogoPlate: {
-      width: 30,
-      height: 26,
+      width: 42,
+      alignSelf: 'stretch',
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: theme.colors.surfaceSubtle,
-      borderRadius: theme.radius.sm,
     },
-    gridLogo: { width: 26, height: 22 },
+    gridLogo: { width: 39, height: '100%', maxHeight: 33 },
     gridInsurerName: { fontWeight: '700' },
     detailContent: {
       paddingTop: theme.spacing.md,

@@ -12,6 +12,8 @@ import { AppText, Button, Card, Inline, Screen, Stack, TextField } from "../../d
 import { KeyboardAwareModal } from "../../design-system/components/KeyboardAwareModal";
 import { downloadRemoteFile, shareRemoteFile } from "../files/remoteFileSharing";
 
+import { insuranceNewsletterLogo } from "../insurance-contacts/insuranceContactLogo";
+import { getInsurerSites } from "../insurer-sites/insurerSitesApi";
 import { formatCustomerPhone } from "../customers/customerModel";
 
 import { ClaimSignaturePad } from "./ClaimSignaturePad";
@@ -63,13 +65,16 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
   const [remoteRoles, setRemoteRoles] = useState<Record<string, boolean>>({});
   const [appAttachmentPicker, setAppAttachmentPicker] = useState(false);
   const [appAttachmentIds, setAppAttachmentIds] = useState<number[]>([]);
-  const [strokes, setStrokes] = useState<Record<string, { png: string; person: Signer; targets: PersonTarget[] }>>({});
+  const [strokes, setStrokes] = useState<Record<string, { png: string; person: Signer; targets: PersonTarget[]; data: CommonData; companies: number[] }>>({});
   const [canvasVersions, setCanvasVersions] = useState<Record<string, number>>({});
   const [rewriting, setRewriting] = useState<string[]>([]);
   const companies = useQuery({
     queryKey: ["claim-company-availability"],
     queryFn: () => apiRequest<{ companies: Company[] }>("/api/insurance-claim/companies/availability", { token }),
   });
+  const lifeLogos = useQuery({ queryKey: ["insurer-sites", "life"], queryFn: () => getInsurerSites(token, "life"), staleTime: 120_000 });
+  const generalLogos = useQuery({ queryKey: ["insurer-sites", "non_life"], queryFn: () => getInsurerSites(token, "non_life"), staleTime: 120_000 });
+  const [failedLogos, setFailedLogos] = useState<string[]>([]);
   const ensureCasePath = async () => {
     if (!caseIdRef.current) {
       creationRef.current ??= apiRequest<{ case: ClaimCase }>("/api/insurance-claim/cases", {
@@ -100,14 +105,28 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
       const result = await apiRequest<{ case: ClaimCase }>(savePath, { token, method: "PATCH", body: JSON.stringify({ commonData: data, attachments }) });
       if (includeSignatures && Object.keys(strokes).length) {
         const latest = await apiRequest<{ requests: SignatureStatus[] }>(`${savePath}/signature-status`, { token });
-        for (const { person, targets } of Object.values(strokes)) {
-          if (targets.some(target => !latest.requests.some(row => !row.locked &&
-            row.requestId === target.requestId && row.documentRevision === target.revision &&
-            row.requiredSigners.some(signer => signer.personKey === person.personKey && signer.role === person.role)))) {
+        const uploads = Object.values(strokes).map(stroke => {
+          const { person, targets } = stroke;
+          if (stroke.data !== data || stroke.companies !== selected) {
+            throw new Error("청구 정보가 변경되었습니다. 서명을 다시 작성해 주세요.");
+          }
+          const matches = latest.requests.flatMap(row => {
+            if (row.locked || !row.documentsReady || !row.documentRevision) return [];
+            return row.requiredSigners.filter(signer => !signer.missingSigner && signer.personKey &&
+              signer.role === person.role && signer.personName.trim() === person.personName.trim() &&
+              (!targets.length ? signer.state !== "signed" : signer.personKey === person.personKey))
+              .map(signer => ({ signer, target: { requestId: row.requestId, revision: row.documentRevision!, state: signer.state } }));
+          });
+          const applicable = targets.length ? matches.filter(match => targets.some(target =>
+            target.requestId === match.target.requestId && target.revision === match.target.revision)) : matches;
+          const signerKeys = new Set(applicable.map(match => match.signer.personKey));
+          const personKey = applicable[0]?.signer.personKey;
+          if (!personKey || signerKeys.size !== 1 || (targets.length && applicable.length !== targets.length)) {
             throw new Error("서명 대상자 또는 문서가 변경되었습니다. 다시 확인해 주세요.");
           }
-        }
-        for (const { person, targets, png } of Object.values(strokes)) {
+          return { ...stroke, person: { ...person, personKey }, targets: applicable.map(match => match.target) };
+        });
+        for (const { person, targets, png } of uploads) {
           for (const target of targets) await uploadSignature(savePath, token, person, target, png);
         }
         setStrokes({});
@@ -382,10 +401,12 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
                 <Stack key={type} gap="xs">
                   <AppText variant="label">{type === "life" ? "생명보험" : "손해보험"}</AppText>
                   <View style={styles.companyGrid}>
-                  {companies.data?.companies.filter((company) => type === "life" ? company.companyType === "life" : company.companyType !== "life").map((company) => (
-                    <View key={company.id} style={styles.companyCell}>
+                  {companies.data?.companies.filter((company) => type === "life" ? company.companyType === "life" : company.companyType !== "life").map((company) => {
+                    const logo = insuranceNewsletterLogo(company.companyName, (type === "life" ? lifeLogos : generalLogos).data ?? []);
+                    return <View key={company.id} style={styles.companyCell}>
                       <Button label={company.companyName} labelNumberOfLines={2} style={styles.companyButton} accessibilityRole="checkbox" accessibilityState={{ checked: selected.includes(company.id), disabled: !company.ready || busy }}
-                        leading={<AppText>{selected.includes(company.id) ? "☑" : "☐"}</AppText>} variant={selected.includes(company.id) ? "selected" : "secondary"}
+                        leading={logo && !failedLogos.includes(logo) ? <Image source={{ uri: logo }} style={styles.companyLogo} resizeMode="contain"
+                          onError={() => setFailedLogos(previous => [...previous, logo])} /> : <AppText>{selected.includes(company.id) ? "☑" : "☐"}</AppText>} variant={selected.includes(company.id) ? "selected" : "secondary"}
                         disabled={!company.ready || busy}
                         onPress={() => {
                           setSaved(false);
@@ -393,7 +414,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
                         }} />
                       {!company.ready ? <AppText variant="caption">{company.reason || "준비 중"}</AppText> : null}
                     </View>
-                  ))}
+                  })}
                   </View>
                 </Stack>
               ))}
@@ -442,7 +463,8 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
             const targets = person.targets.filter(target => rewriting.includes(person.personKey) || target.state !== "signed");
             const unavailable = busy || drawing || !selected.length || !person.personName.trim();
             const isRemote = remoteRoles[person.role] ?? false;
-            const canvasDisabled = !saved || busy || !targets.length;
+            const canvasDisabled = busy || !selected.length || !person.personName.trim() ||
+              (signed && !rewriting.includes(person.personKey));
             return (
               <Stack key={person.personKey} gap="xs">
                 <Inline gap="xs" wrap>
@@ -450,7 +472,6 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
                   <ClaimChoice label="대면서명" checked={!isRemote} disabled={busy || drawing}
                     onPress={() => {
                       setRemoteRoles(previous => ({ ...previous, [person.role]: false }));
-                      if (!unavailable && canvasDisabled && !signed) prepareSignature.mutate({ person, remote: false });
                     }} />
                   <ClaimChoice label="비대면서명" checked={isRemote} disabled={busy || drawing}
                     onPress={() => setRemoteRoles(previous => ({ ...previous, [person.role]: true }))} />
@@ -473,11 +494,9 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
                 </Stack> : null}
                 {isRemote ? <Button label="비대면 서명 링크 공유" disabled={unavailable || (saved && signed)}
                   onPress={() => prepareSignature.mutate({ person, remote: true })} /> : <>
-                {!signed && canvasDisabled ? <Button label="대면 서명 시작" disabled={unavailable}
-                  onPress={() => prepareSignature.mutate({ person, remote: false })} /> : null}
                 <ClaimSignaturePad key={JSON.stringify([person.personKey, person.targets.map(target => target.revision), canvasVersions[person.personKey]])}
                   busy={busy} disabled={canvasDisabled} onDrawingChange={setDrawing}
-                  onChange={png => setStrokes(previous => ({ ...previous, [person.personKey]: { png, person, targets } }))} />
+                  onChange={png => setStrokes(previous => ({ ...previous, [person.personKey]: { png, person, targets: saved ? targets : [], data, companies: selected } }))} />
                 </>}
               </Stack>
             );
@@ -633,6 +652,7 @@ function ClaimChoice({ label, checked, disabled, onPress, kind = "radio" }: {
 const styles = StyleSheet.create({
   companyGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 8 },
   companyCell: { width: "49%" },
+  companyLogo: { width: 28, height: 25 },
   companyButton: { height: 52, paddingHorizontal: 6 },
   thumbnail: { width: 72, height: 72 },
 });
