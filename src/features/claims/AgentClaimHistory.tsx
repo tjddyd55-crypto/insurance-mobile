@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
+import { SymbolView } from 'expo-symbols';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../auth/AuthProvider';
 import { phoneSearchNeedles, uniqueMatchKeys } from '../device-contacts/phoneMatchKey';
 import { apiRequest } from '../../api/client';
-import { AppText, Button, Card, Inline, Stack, TextField } from '../../design-system';
+import { AppText, Button, Card, IconButton, Inline, Stack, TextField } from '../../design-system';
 import type { ClaimEntry } from './claimCaseApi';
 import { formatClaimDate } from './claimsModel';
 
@@ -72,7 +73,9 @@ export function AgentClaimHistory({ token, busy, onOpen }: {
             <Stack gap="xs">
               <Inline justify="space-between">
                 <AppText variant="title">{row.customerName || '고객'}</AppText>
-                {row.status === 'draft' && row.caseId ? <Button label="삭제" size="sm" variant="ghost"
+                {row.status === 'draft' && row.caseId ? <IconButton accessibilityLabel="청구내역 삭제" variant="ghost" tone="danger"
+                  icon={(color) => <SymbolView name={{ ios: 'trash', android: 'delete' }} size={18} tintColor={color}
+                    fallback={<AppText variant="caption" color="danger">삭제</AppText>} />}
                   disabled={busy || remove.isPending}
                   onPress={() => {
                     const id = row.caseId;
