@@ -1,6 +1,5 @@
-import { contactFilterCounts, groupContactIds, UNGROUPED_CONTACTS } from "../deviceContactQuery";
 import { buildDeviceContactRecords, customerPhoneRefs, resolveMatchState } from '../deviceContactMatch';
-import { selectDeviceContacts, sortDeviceContacts } from '../deviceContactQuery';
+import { contactFilterCounts, groupContactIds, selectDeviceContacts, sortDeviceContacts, UNGROUPED_CONTACTS } from '../deviceContactQuery';
 import { DEVICE_CONTACT_PHONE_EXCLUSION_POLICY } from '../phoneMatchKey';
 import type { CustomerPhoneRef, DeviceContactDraft } from '../deviceContactTypes';
 
