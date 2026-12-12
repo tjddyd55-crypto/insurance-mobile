@@ -1,26 +1,22 @@
-name: Read production APK build status
+name: Verify posted claim OTA identifiers
 on:
   workflow_dispatch:
 permissions:
-  contents: read
+  actions: read
 jobs:
   lookup:
-    if: github.ref_name == 'release/onefc-store-diagnostics-20261212'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20.19.0
-      - run: npm ci
-      - name: Read the existing Expo build
+      - name: Extract published update IDs
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          APP_VARIANT: production
-          EXPO_PUBLIC_APP_ENV: production
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          npx --yes eas-cli@16 build:list --platform android --distribution internal --limit 15 --non-interactive --json > /tmp/apks.json
-          jq -cr '.[] | select(.buildProfile=="production-sideload") | {id,status,runtimeVersion,channel,buildProfile,appVersion,appBuildVersion,gitCommitHash}' /tmp/apks.json | while read -r row; do
-            echo "::notice title=Production APK status::$row"
-          done
+          curl -fsSL --max-time 25 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/150294939108/logs" > /tmp/ota.log
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          log=re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', Path('/tmp/ota.log').read_text(errors='replace'))
+          for line in log.splitlines():
+              m=re.search(r'(Update group ID|Android update ID|iOS update ID)\s+([0-9a-f-]{36})',line,re.I)
+              if m: print('::notice title=Published OTA::'+m[1]+' '+m[2])
+          PY
