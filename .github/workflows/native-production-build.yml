@@ -1,4 +1,4 @@
-name: Verify posted claim OTA identifiers
+name: Inspect previous Android runner timeout
 on:
   workflow_dispatch:
 permissions:
@@ -7,16 +7,16 @@ jobs:
   lookup:
     runs-on: ubuntu-latest
     steps:
-      - name: Extract published update IDs
+      - name: Read final Gradle build phases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          curl -fsSL --max-time 25 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/150294939108/logs" > /tmp/ota.log
+          curl -fsSL --max-time 25 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/150503708495/logs" > /tmp/ota.log
           python - <<'PY'
           import re
           from pathlib import Path
           log=re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', Path('/tmp/ota.log').read_text(errors='replace'))
-          for line in log.splitlines():
-              m=re.search(r'(Update group ID|Android update ID|iOS update ID)\s+([0-9a-f-]{36})',line,re.I)
-              if m: print('::notice title=Published OTA::'+m[1]+' '+m[2])
+          lines = [line for line in log.splitlines() if "[RUN_GRADLEW]" in line and any(marker in line for marker in ("> Task", "FAILED", "Cancel", "BUILD SUCCESSFUL", "BUILD FAILED"))]
+          for line in lines[-16:]:
+              print('::notice title=Previous Gradle stage::'+line.split('[RUN_GRADLEW]',1)[1].strip()[:220])
           PY
