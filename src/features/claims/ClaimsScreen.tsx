@@ -330,8 +330,12 @@ export function ClaimsScreen({
           ListHeaderComponent={mode !== "inbox" ? (
             <Stack gap="md" style={styles.listHeader}>
               {mode === "new" ? (
-                <TextField placeholder="고객명 또는 전화번호 검색" value={search}
-                  onChangeText={(value) => { setSearch(value); setSubmittedSearch(""); }} />
+                <Stack gap="xs">
+                  <TextField placeholder="고객명 또는 전화번호 검색" value={search}
+                    onChangeText={(value) => { setSearch(value); setSubmittedSearch(""); }} />
+                  <Button label="신규 고객 등록" size="sm" variant="secondary"
+                    onPress={() => router.push("/customers/new")} />
+                </Stack>
               ) : null}
               {mode === "new" && submittedSearch ? (
                 customers.isFetching ? <LoadingState compact message="고객 검색 중…" />

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { useAuth } from '../../auth/AuthProvider';
+import { phoneSearchNeedles, uniqueMatchKeys } from '../device-contacts/phoneMatchKey';
 import { apiRequest } from '../../api/client';
 import { AppText, Button, Card, Inline, Stack, TextField } from '../../design-system';
 import type { ClaimEntry } from './claimCaseApi';
@@ -14,14 +16,15 @@ export function AgentClaimHistory({ token, busy, onOpen }: {
   busy: boolean;
   onOpen: (entry: ClaimEntry) => void;
 }) {
+  const { user } = useAuth();
   const [search, setSearch] = useState('');
   const contacts = useQuery({
-    queryKey: ['insurance-claim-cases', 'history-phone-index', token],
+    queryKey: ['insurance-claim-cases', 'history-phone-index', user?.id, user?.gaId],
     queryFn: () => apiRequest<{ customers: { id: number; phone: string }[] }>('/api/customers/device-contact-index', { token }),
-    enabled: /\d/.test(search),
+    enabled: /\d/.test(search) && /^[+()\d .-]+$/.test(search.trim()),
   });
   const history = useQuery({
-    queryKey: ['insurance-claim-cases', 'agent-history', token],
+    queryKey: ['insurance-claim-cases', 'agent-history', user?.id, user?.gaId],
     queryFn: async () => {
       const [claims, pending] = await Promise.all([
         apiRequest<{ requests: Row[] }>('/api/insurance-claim/requests', { token }),
@@ -44,21 +47,21 @@ export function AgentClaimHistory({ token, busy, onOpen }: {
     onSuccess: () => history.refetch(),
   });
   const term = search.trim().toLowerCase();
-  const digits = term.replace(/\D/g, '');
-  const phones = new Map(contacts.data?.customers.map(row => [row.id, row.phone.replace(/\D/g, '')]));
+  const digits = /^[+()\d .-]+$/.test(term) ? phoneSearchNeedles(term) : [];
+  const phones = new Map(contacts.data?.customers.map(row => [row.id, uniqueMatchKeys([row.phone])]));
   const filtered = history.data?.filter(([, row]) =>
     !term || row.customerName?.toLowerCase().includes(term) ||
-      (digits && row.customerId && phones.get(row.customerId)?.includes(digits)));
+      (row.customerId && phones.get(row.customerId)?.some(phone => digits.some(needle => phone.includes(needle)))));
   return (
     <Stack gap="sm">
       <TextField placeholder="고객명 또는 전화번호 검색" value={search} onChangeText={setSearch} />
-      {digits && contacts.isFetching ? <AppText>전화번호 검색 중…</AppText> : null}
-      {digits && contacts.isError ? <AppText color="danger">전화번호를 불러오지 못했습니다.</AppText> : null}
+      {digits.length > 0 && contacts.isFetching ? <AppText>전화번호 검색 중…</AppText> : null}
+      {digits.length > 0 && contacts.isError ? <AppText color="danger">전화번호를 불러오지 못했습니다.</AppText> : null}
       {remove.isError ? <AppText color="danger">{remove.error.message}</AppText> : null}
       {history.isPending ? <AppText>청구내역을 불러오는 중…</AppText> : null}
       {history.error ? <><AppText color="danger">{history.error.message}</AppText>
         <Button label="다시 시도" onPress={() => void history.refetch()} /></> : null}
-      {filtered?.length === 0 && !(digits && contacts.isFetching) ? <AppText>{term ? '검색 결과가 없습니다.' : '등록된 청구 건이 없습니다.'}</AppText> : null}
+      {filtered?.length === 0 && !(digits.length > 0 && contacts.isFetching) ? <AppText>{term ? '검색 결과가 없습니다.' : '등록된 청구 건이 없습니다.'}</AppText> : null}
       {filtered?.map(([key, row]) => {
         const draft = ['draft', 'ready', 'signature_pending'].includes(row.status);
         const entry: ClaimEntry | null = row.caseId

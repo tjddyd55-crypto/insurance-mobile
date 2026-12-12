@@ -16,27 +16,13 @@ import { insuranceNewsletterLogo } from "../insurance-contacts/insuranceContactL
 import { getInsurerSites } from "../insurer-sites/insurerSitesApi";
 import { formatCustomerPhone } from "../customers/customerModel";
 
+import { resolveClaimStrokeTargets, type PersonTarget, type SignatureStatus, type Signer } from "./claimStrokeTargets";
 import { ClaimSignaturePad } from "./ClaimSignaturePad";
 import type { Attachment, ClaimCase, CommonData, Company, Request } from "./claimCaseApi";
 
 type Review = {
   requestId: number;
   kind: "claim" | "consent";
-};
-type SignatureStatus = {
-  requestId: number;
-  documentRevision?: string;
-  documentsReady?: boolean;
-  locked?: boolean;
-  requiredSigners: { role: string; label: string; personName: string; personKey?: string; missingSigner?: boolean; state: "missing" | "signed" | "stale" }[];
-};
-type PersonTarget = { requestId: number; revision: string; state: string };
-type Signer = {
-  personKey: string;
-  role: string;
-  label: string;
-  personName: string;
-  targets: PersonTarget[];
 };
 const PERSON_FIELDS = [["name", "이름"], ["ssn", "주민등록번호"], ["phone", "연락처"]] as const;
 const ACCIDENT_FIELDS = [["accidentDatetime", "사고일시"], ["accidentPlace", "사고장소"], ["description", "사고경위"]] as const;
@@ -110,21 +96,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
           if (stroke.data !== data || stroke.companies !== selected) {
             throw new Error("청구 정보가 변경되었습니다. 서명을 다시 작성해 주세요.");
           }
-          const matches = latest.requests.flatMap(row => {
-            if (row.locked || !row.documentsReady || !row.documentRevision) return [];
-            return row.requiredSigners.filter(signer => !signer.missingSigner && signer.personKey &&
-              signer.role === person.role && signer.personName.trim() === person.personName.trim() &&
-              (!targets.length ? signer.state !== "signed" : signer.personKey === person.personKey))
-              .map(signer => ({ signer, target: { requestId: row.requestId, revision: row.documentRevision!, state: signer.state } }));
-          });
-          const applicable = targets.length ? matches.filter(match => targets.some(target =>
-            target.requestId === match.target.requestId && target.revision === match.target.revision)) : matches;
-          const signerKeys = new Set(applicable.map(match => match.signer.personKey));
-          const personKey = applicable[0]?.signer.personKey;
-          if (!personKey || signerKeys.size !== 1 || (targets.length && applicable.length !== targets.length)) {
-            throw new Error("서명 대상자 또는 문서가 변경되었습니다. 다시 확인해 주세요.");
-          }
-          return { ...stroke, person: { ...person, personKey }, targets: applicable.map(match => match.target) };
+          return { ...stroke, ...resolveClaimStrokeTargets(person, targets, latest.requests) };
         });
         for (const { person, targets, png } of uploads) {
           for (const target of targets) await uploadSignature(savePath, token, person, target, png);
@@ -148,7 +120,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
     queryFn: () => apiRequest<{ requests: SignatureStatus[] }>(`${path}/signature-status`, { token }),
   });
   const prepareSignature = useMutation({
-    mutationFn: async ({ person, remote }: { person: Signer; remote: boolean }) => {
+    mutationFn: async (person: Signer) => {
       const currentPath = saved && caseId ? path : await save.mutateAsync(false);
       const status = await readSignatures(currentPath);
       const eligible = status.requests.flatMap(row => {
@@ -164,9 +136,6 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
       const signerKey = person.targets.length ? person.personKey : eligible[0]?.signer.personKey;
       const matches = eligible.filter(item => item.signer.personKey === signerKey);
       if (!signerKey || !matches.length) throw new Error("보험회사 양식과 서명 대상자 정보를 확인해 주세요.");
-      if (!remote) {
-        return;
-      }
       const requestIds = matches.filter(item => item.signer.state !== "signed").map(item => item.requestId);
       if (!requestIds.length) throw new Error("서명이 필요한 보험회사가 없습니다.");
       const result = await apiRequest<{ url: string }>(`${currentPath}/sign-links`, {
@@ -493,7 +462,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
                   ))}
                 </Stack> : null}
                 {isRemote ? <Button label="비대면 서명 링크 공유" disabled={unavailable || (saved && signed)}
-                  onPress={() => prepareSignature.mutate({ person, remote: true })} /> : <>
+                  onPress={() => prepareSignature.mutate(person)} /> : <>
                 <ClaimSignaturePad key={JSON.stringify([person.personKey, person.targets.map(target => target.revision), canvasVersions[person.personKey]])}
                   busy={busy} disabled={canvasDisabled} onDrawingChange={setDrawing}
                   onChange={png => setStrokes(previous => ({ ...previous, [person.personKey]: { png, person, targets: saved ? targets : [], data, companies: selected } }))} />
