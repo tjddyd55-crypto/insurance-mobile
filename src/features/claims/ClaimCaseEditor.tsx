@@ -3,17 +3,18 @@ import * as ImagePicker from "expo-image-picker";
 import Pdf from "react-native-pdf";
 import * as DocumentPicker from "expo-document-picker";
 import { type ReactNode, useRef, useState } from "react";
-import { Alert, Image, Share, StyleSheet, View } from "react-native";
+import { Alert, Image, Pressable, Share, StyleSheet, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { NewsDetailImageViewerModal } from "../../components/NewsDetailImageViewerModal";
 import { apiRequest, resolveApiUrl } from "../../api/client";
-import { AppText, Button, Card, Inline, Screen, Stack, TextField } from "../../design-system";
+import { AppText, Button, Card, Inline, Screen, Stack, TextField, controlSize, lightTheme, spacing, useAppTheme } from "../../design-system";
 import { KeyboardAwareModal } from "../../design-system/components/KeyboardAwareModal";
 import { downloadRemoteFile, shareRemoteFile } from "../files/remoteFileSharing";
 
 import { insuranceNewsletterLogo } from "../insurance-contacts/insuranceContactLogo";
 import { getInsurerSites } from "../insurer-sites/insurerSitesApi";
+import { formatKoreanResidentNumber } from "../../utils/inputFormatters";
 import { formatCustomerPhone } from "../customers/customerModel";
 
 import { resolveClaimStrokeTargets, type PersonTarget, type SignatureStatus, type Signer } from "./claimStrokeTargets";
@@ -37,6 +38,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
   record: ClaimCase; token: string; onClose: () => void; onHistory?: () => void;
   customerSummary?: { name?: string | null; birthDate?: string | null; phone?: string | null };
 }) {
+  const theme = useAppTheme();
   const queryClient = useQueryClient();
   const customer = customerSummary ?? record.commonData.insured;
   const [attachmentChanges, setAttachmentChanges] = useState(false);
@@ -68,6 +70,17 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
   });
   const lifeLogos = useQuery({ queryKey: ["insurer-sites", "life"], queryFn: () => getInsurerSites(token, "life"), staleTime: 120_000 });
   const generalLogos = useQuery({ queryKey: ["insurer-sites", "non_life"], queryFn: () => getInsurerSites(token, "non_life"), staleTime: 120_000 });
+  const [companyType, setCompanyType] = useState<"life" | "non_life" | null>(null);
+  const [expandedTypes, setExpandedTypes] = useState<Set<string>>(new Set());
+  const [savedVisuals, setSavedVisuals] = useState<Record<string, { png: string; revision: string }>>({});
+  const availableCompanies = companies.data?.companies ?? [];
+  const selectedNames = selected.map(id => availableCompanies.find(company => company.id === id)?.companyName ??
+    record.requests.find(request => request.insuranceCompanyId === id)?.companyName).filter(Boolean);
+  const activeCompanyType = companyType ?? ((availableCompanies.find(company => selected.includes(company.id)) ?? availableCompanies[0])?.companyType === "life" ? "life" : "non_life");
+  const scopedCompanies = availableCompanies.filter(company =>
+    activeCompanyType === "life" ? company.companyType === "life" : company.companyType !== "life");
+  const visibleCompanies = scopedCompanies.filter((company, index) =>
+    expandedTypes.has(activeCompanyType) || index < 10 || selected.includes(company.id));
   const [failedLogos, setFailedLogos] = useState<string[]>([]);
   const ensureCasePath = async () => {
     if (!caseIdRef.current) {
@@ -123,6 +136,12 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
             }
           }
         }
+        setSavedVisuals(previous => ({
+          ...previous,
+          ...Object.fromEntries(uploads.map(({ person, targets, png }) => [
+            person.personKey, { png, revision: targets[0]?.revision ?? "" },
+          ])),
+        }));
         preparedStrokes.current.clear();
         setStrokes({});
         setRewriting([]);
@@ -378,10 +397,12 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
   };
   const person = (key: "insured" | "contractor" | "beneficiary", title: string) => (
     <Stack gap="sm">
-      <AppText variant="heading">{title}</AppText>
+      <AppText variant="label">{title}</AppText>
       {PERSON_FIELDS.map(([field, label]) => (
-        <TextField key={field} label={label} value={data[key]?.[field] ?? ""}
-          secureTextEntry={field === "ssn"} editable={editable && !busy}
+        <TextField key={field} label={label} value={field === "ssn" ? formatKoreanResidentNumber(data[key]?.[field]) :
+          field === "phone" ? formatCustomerPhone(data[key]?.[field] ?? "") : data[key]?.[field] ?? ""}
+          keyboardType={field === "name" ? "default" : "number-pad"}
+          editable={editable && !busy}
           onChangeText={(value) => update({ [key]: { ...data[key], [field]: value } })} />
       ))}
     </Stack>
@@ -416,46 +437,57 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
     <KeyboardAwareModal visible animationType="slide" onRequestClose={() => closeEditor()}>
       {imageUri ? <NewsDetailImageViewerModal visible imageUrl={imageUri} onClose={closeImage} /> : null}
       <Screen scroll scrollEnabled={!drawing}>
-        <Stack gap="md">
-          <Inline justify="space-between">
-            <Stack gap="xs">
-              <AppText variant="heading">{customer.name || "보험금 청구"}</AppText>
-              <AppText variant="caption">
-                {[customer.birthDate?.replace(/-/g, "."), customer.phone && formatCustomerPhone(customer.phone)].filter(Boolean).join(" · ")}
-              </AppText>
-            </Stack>
+        <Stack gap="sm">
+          <AppText variant="caption" color="primary">ONE FC / 보험금 청구</AppText>
+          <AppText variant="heading">{record.id ? "청구 작성" : "신규 청구"}</AppText>
+          <ClaimSection>
+            <AppText variant="caption">선택 고객</AppText>
+            <AppText variant="heading">{customer.name || "고객"}</AppText>
+            {customer.birthDate || customer.phone ? <AppText variant="caption">
+              {[customer.birthDate?.replace(/-/g, "."), customer.phone && formatCustomerPhone(customer.phone)].filter(Boolean).join(" · ")}
+            </AppText> : null}
             <Button label="고객 통합 이력" variant="secondary" disabled={busy} onPress={() => closeEditor(onHistory)} />
-          </Inline>
-          <Card variant="outlined">
-            <Stack gap="sm">
-              <AppText variant="heading">보험회사 선택</AppText>
-              {companies.isPending ? <AppText>보험회사를 불러오는 중…</AppText> : null}
-              {companies.isError ? <Button label="보험회사 다시 불러오기" onPress={() => void companies.refetch()} /> : null}
-              {(["life", "non_life"] as const).map((type) => (
-                <Stack key={type} gap="xs">
-                  <AppText variant="label">{type === "life" ? "생명보험" : "손해보험"}</AppText>
-                  <View style={styles.companyGrid}>
-                  {companies.data?.companies.filter((company) => type === "life" ? company.companyType === "life" : company.companyType !== "life").map((company) => {
-                    const logo = insuranceNewsletterLogo(company.companyName, (type === "life" ? lifeLogos : generalLogos).data ?? []);
+          </ClaimSection>
+          <ClaimSection>
+            <AppText variant="label">보험회사 선택</AppText>
+            {selected.length ? <AppText variant="caption" color="primary">
+              선택 {selected.length}개{selectedNames.length ? ` · ${selectedNames.join(", ")}` : ""}
+            </AppText> : null}
+            {companies.isPending ? <AppText>보험회사를 불러오는 중…</AppText> : null}
+            {companies.isError ? <Button label="보험회사 다시 불러오기" onPress={() => void companies.refetch()} /> : null}
+            <Inline gap="none">
+              {(["life", "non_life"] as const).map(type => {
+                const active = type === activeCompanyType;
+                return <Pressable key={type} accessibilityRole="tab" accessibilityState={{ selected: active }}
+                  style={[styles.companyTab, { borderBottomColor: active ? theme.colors.primary : theme.colors.border }]}
+                  onPress={() => setCompanyType(type)}>
+                  <AppText variant="label" color={active ? "primary" : "textSecondary"}>{type === "life" ? "생명보험" : "손해보험"}</AppText>
+                </Pressable>;
+              })}
+            </Inline>
+            <View style={styles.companyGrid}>
+              {visibleCompanies.map(company => {
+                    const logo = insuranceNewsletterLogo(company.companyName, (activeCompanyType === "life" ? lifeLogos : generalLogos).data ?? []);
                     return <View key={company.id} style={styles.companyCell}>
                       <Button label={company.companyName} labelNumberOfLines={2} style={styles.companyButton} accessibilityRole="checkbox" accessibilityState={{ checked: selected.includes(company.id), disabled: !company.ready || busy }}
                         leading={logo && !failedLogos.includes(logo) ? <Image source={{ uri: logo }} style={styles.companyLogo} resizeMode="contain"
-                          onError={() => setFailedLogos(previous => [...previous, logo])} /> : <AppText>{selected.includes(company.id) ? "☑" : "☐"}</AppText>} variant={selected.includes(company.id) ? "selected" : "secondary"}
+                          onError={() => setFailedLogos(previous => [...previous, logo])} /> : undefined} variant={selected.includes(company.id) ? "selected" : "secondary"}
                         disabled={!editable || !company.ready || busy}
                         onPress={() => {
                           setSaved(false);
                           setSelected((ids) => ids.includes(company.id) ? ids.filter((id) => id !== company.id) : [...ids, company.id]);
                         }} />
-                      {!company.ready ? <AppText variant="caption">{company.reason || "준비 중"}</AppText> : null}
+                      {!company.ready ? <AppText variant="caption">양식 준비 중</AppText> : null}
                     </View>
-                  })}
-                  </View>
-                </Stack>
-              ))}
-            </Stack>
-          </Card>
-          {person("insured", "피보험자")}
-          <AppText variant="heading">계약자</AppText>
+              })}
+            </View>
+            {visibleCompanies.length < scopedCompanies.length ? <Button label="나머지 보험회사 보기"
+              size="sm" variant="ghost" onPress={() => setExpandedTypes(previous => new Set([...previous, activeCompanyType]))} /> : null}
+            {visibleCompanies.some(company => !company.ready) ? <AppText variant="caption">양식 미설정 회사는 선택할 수 없습니다.</AppText> : null}
+          </ClaimSection>
+          <ClaimSection>{person("insured", "피보험자")}</ClaimSection>
+          <ClaimSection>
+          <AppText variant="label">계약자</AppText>
           <ChoiceRows columns={2}>
           {([["same", "피보험자와 동일"], ["different", "직접 입력"]] as const).map(([mode, label]) => (
             <ClaimChoice key={mode} label={label} checked={data.contractorMode === mode}
@@ -463,7 +495,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
           ))}
           </ChoiceRows>
           {data.contractorMode === "different" ? person("contractor", "계약자") : null}
-          <AppText variant="heading">수익자</AppText>
+          <AppText variant="label">수익자</AppText>
           <ChoiceRows columns={3}>
           {([["insured", "피보험자"], ["contractor", "계약자"], ["custom", "직접 입력"]] as const).map(([mode, label]) => (
             <ClaimChoice key={mode} label={label} checked={data.beneficiaryMode === mode}
@@ -471,7 +503,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
           ))}
           </ChoiceRows>
           {data.beneficiaryMode === "custom" ? person("beneficiary", "수익자 직접 입력") : null}
-          <AppText variant="heading">보상안내</AppText>
+          <AppText variant="label">보상안내</AppText>
           <ChoiceRows columns={2}>
           {([["insured", "피보험자"], ["contractor", "계약자"], ["planner", "설계사"], ["other", "별도 지정"]] as const).map(([target, label]) => (
             <ClaimChoice key={target} label={label}
@@ -482,7 +514,9 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
           {(data.claimData.notifyTarget ?? data.claimData.notify_target) === "other"
             ? fields("claimData", [["notifyName", "안내 대상 이름"], ["notifyPhone", "안내 대상 연락처"]])
             : null}
-          <AppText variant="heading">사고정보</AppText>
+          </ClaimSection>
+          <ClaimSection>
+          <AppText variant="label">사고정보</AppText>
           <ChoiceRows columns={3}>
           {([["disease", "질병"], ["injury", "상해"], ["traffic", "교통사고"]] as const).map(([value, label]) => (
             <ClaimChoice key={value} label={label} checked={data.claimData.claimType === value}
@@ -491,7 +525,9 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
           </ChoiceRows>
           {fields("claimData", data.claimData.claimType === "injury" || data.claimData.claimType === "traffic"
             ? ACCIDENT_FIELDS : ACCIDENT_FIELDS.slice(2))}
-          <AppText variant="heading">보험금 수령계좌</AppText>
+          </ClaimSection>
+          <ClaimSection>
+          <AppText variant="label">보험금 수령계좌</AppText>
           <ChoiceRows columns={2}>
           {([["auto_debit", "보험료 자동이체 계좌"], ["normal", "계좌 직접 입력"]] as const).map(([mode, label]) => (
             <ClaimChoice key={mode} label={label}
@@ -502,38 +538,54 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
           ))}
           </ChoiceRows>
           {["normal", "manual"].includes(data.paymentData.accountType) ? fields("paymentData", BANK_FIELDS) : null}
+          </ClaimSection>
+          <ClaimSection>
           {signers.map(person => {
             const signed = person.targets.length > 0 && person.targets.every(target => target.state === "signed");
             const targets = person.targets.filter(target => rewriting.includes(person.personKey) || target.state !== "signed");
             const unavailable = !editable || busy || drawing || !selected.length || !person.personName.trim();
             const isRemote = remoteRoles[person.role] ?? false;
+            const visual = savedVisuals[person.personKey];
+            const savedPng = signed && !rewriting.includes(person.personKey) &&
+              person.targets.some(target => target.revision === visual?.revision) ? visual?.png : undefined;
+            const signedPdf = signed ? requests.find(request => finalPdf(request) &&
+              person.targets.some(target => target.requestId === request.id)) : undefined;
             const canvasDisabled = !editable || busy || !selected.length || !person.personName.trim() ||
               (signed && !rewriting.includes(person.personKey));
             return (
               <Stack key={person.personKey} gap="xs">
                 <AppText variant="heading">{person.label} 서명 · {person.personName || "이름 미입력"}</AppText>
-                <Inline gap="xs" wrap>
-                  <ClaimChoice label="대면서명" checked={!isRemote} disabled={busy || drawing}
+                <ChoiceRows columns={2}>{[
+                  <ClaimChoice key="face" label="대면서명" checked={!isRemote} disabled={busy || drawing}
                     onPress={() => {
                       setRemoteRoles(previous => ({ ...previous, [person.role]: false }));
-                    }} />
-                  <ClaimChoice label="비대면서명" checked={isRemote} disabled={busy || drawing}
+                    }} />,
+                  <ClaimChoice key="remote" label="비대면서명" checked={isRemote} disabled={busy || drawing}
                     onPress={() => setRemoteRoles(previous => ({ ...previous, [person.role]: true }))} />
-                  <Button label="재작성" size="sm" variant="secondary" disabled={unavailable || isRemote || (!signed && !strokes[person.personKey])} onPress={() => {
+                ]}</ChoiceRows>
+                {isRemote ? <Button label="비대면 서명 링크 공유" disabled={unavailable || (saved && signed)}
+                  onPress={() => prepareSignature.mutate(person)} /> : savedPng ? (
+                  <Image accessibilityLabel="저장된 서명" source={{ uri: `data:image/png;base64,${savedPng}` }}
+                    style={[styles.savedSignature, { backgroundColor: lightTheme.colors.surfaceSubtle, borderRadius: theme.radius.md }]} resizeMode="contain" />
+                ) : signed && !rewriting.includes(person.personKey) ? (
+                  <Stack gap="xs">
+                    <AppText color="success">저장된 서명이 있습니다.</AppText>
+                    {signedPdf && saved ? <Button label="서명 포함 PDF 확인" size="sm" variant="secondary" disabled={busy}
+                      onPress={() => openLocalPdf.mutate({
+                        finalRequest: signedPdf,
+                        url: `${path}/requests/${signedPdf.id}/documents/full?disposition=inline`,
+                      })} /> : null}
+                  </Stack>
+                ) : (
+                  <ClaimSignaturePad key={JSON.stringify([person.personKey, person.targets.map(target => target.revision), canvasVersions[person.personKey]])}
+                    busy={busy} disabled={canvasDisabled} onDrawingChange={setDrawing}
+                    onChange={png => setStrokes(previous => ({ ...previous, [person.personKey]: { png, person, targets: saved ? targets : [], data, companies: selected } }))} />
+                )}
+                {!isRemote ? <Button label="재작성" size="sm" variant="secondary" disabled={unavailable || isRemote || (!signed && !strokes[person.personKey])} onPress={() => {
                     setStrokes(previous => Object.fromEntries(Object.entries(previous).filter(([key]) => key !== person.personKey)));
                     setRewriting(previous => previous.includes(person.personKey) ? previous : [...previous, person.personKey]);
                     setCanvasVersions(previous => ({ ...previous, [person.personKey]: (previous[person.personKey] ?? 0) + 1 }));
-                  }} />
-                </Inline>
-                {signed && !rewriting.includes(person.personKey) ? (
-                  <AppText color="success">저장된 서명이 있습니다.</AppText>
-                ) : null}
-                {isRemote ? <Button label="비대면 서명 링크 공유" disabled={unavailable || (saved && signed)}
-                  onPress={() => prepareSignature.mutate(person)} /> : <>
-                <ClaimSignaturePad key={JSON.stringify([person.personKey, person.targets.map(target => target.revision), canvasVersions[person.personKey]])}
-                  busy={busy} disabled={canvasDisabled} onDrawingChange={setDrawing}
-                  onChange={png => setStrokes(previous => ({ ...previous, [person.personKey]: { png, person, targets: saved ? targets : [], data, companies: selected } }))} />
-                </>}
+                  }} /> : null}
               </Stack>
             );
           })}
@@ -552,11 +604,13 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
                 setSaveNotice({ error: true, message: error instanceof Error ? error.message : "서명 문서를 준비하지 못했습니다." });
               }
             }} /> : null}
-          <AppText variant="heading">첨부자료</AppText>
+          </ClaimSection>
+          <ClaimSection>
+          <AppText variant="label">첨부자료</AppText>
           <Button label="카메라 촬영" variant="secondary" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("camera")} />
           <Button label="갤러리 사진 선택" variant="secondary" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("gallery")} />
-          <Button label="PDF 파일 선택" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("files")} />
-          <Button label="고객앱 청구 첨부파일 가져오기" disabled={!editable || !record.customerId || busy || drawing}
+          <Button label="PDF 파일 선택" variant="secondary" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("files")} />
+          <Button label="고객앱 청구 첨부파일 가져오기" variant="secondary" disabled={!editable || !record.customerId || busy || drawing}
             onPress={() => setAppAttachmentPicker(open => !open)} />
           {appAttachmentPicker ? <Card variant="outlined"><Stack gap="sm">
             {appFiles.isPending ? <AppText>고객앱 청구 접수 내역을 불러오는 중…</AppText> : null}
@@ -626,8 +680,12 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
               </Stack>
             </Card>
           ))}
-          <AppText variant="heading">최종 PDF</AppText>
-          <Button label="PDF 생성" loading={generate.isPending} disabled={!editable || busy || drawing || !selected.length}
+          <AppText variant="caption">첨부자료 {attachments.length}개</AppText>
+          </ClaimSection>
+          <ClaimSection>
+          <AppText variant="label">최종 PDF</AppText>
+          <AppText variant="caption">청구서·동의서·첨부자료를 하나로</AppText>
+          <Button label="PDF 생성" variant="actionEmphasis" loading={generate.isPending} disabled={!editable || busy || drawing || !selected.length}
             onPress={() => {
               if (!Object.keys(strokes).length) { generate.mutate(false); return; }
               Alert.alert("서명 저장 및 PDF 생성", "서명자가 청구서와 개인정보 동의서를 확인하고 동의한 경우에만 진행해 주세요.", [
@@ -648,11 +706,12 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
           {imagePreview.isError ? <AppText color="textSecondary">미리보기를 열지 못했습니다.</AppText> : null}
           {fileNotice ? <AppText>{fileNotice}</AppText> : null}
           {saveNotice ? <AppText color={saveNotice.error ? "danger" : "success"}>{saveNotice.message}</AppText> : null}
+          </ClaimSection>
           <Inline gap="sm">
-            <Button label="저장" style={styles.bottomAction} disabled={!editable || busy || drawing}
-              loading={save.isPending} onPress={() => saveFromEditor()} />
             <Button label="나가기" style={styles.bottomAction} variant="secondary"
               disabled={busy || drawing} onPress={() => closeEditor()} />
+            <Button label="저장" variant="actionEmphasis" style={styles.bottomAction} disabled={!editable || busy || drawing}
+              loading={save.isPending} onPress={() => saveFromEditor()} />
           </Inline>
         </Stack>
       </Screen>
@@ -684,6 +743,13 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
   );
 }
 
+function ClaimSection({ children }: { children: ReactNode }) {
+  const { colors } = useAppTheme();
+  return <Card variant="filled" style={{ backgroundColor: colors.surface }}>
+    <Stack gap="sm">{children}</Stack>
+  </Card>;
+}
+
 function ChoiceRows({ columns, children }: { columns: number; children: ReactNode[] }) {
   const rows = Array.from({ length: Math.ceil(children.length / columns) }, (_, index) =>
     children.slice(index * columns, (index + 1) * columns));
@@ -699,17 +765,19 @@ function ClaimChoice({ label, checked, disabled, onPress, kind = "radio" }: {
 }) {
   return <Button label={label} labelNumberOfLines={2} style={styles.choiceButton} variant={checked ? "selected" : "secondary"} size="sm"
     accessibilityRole={kind} accessibilityState={{ checked, disabled }} disabled={disabled} onPress={onPress}
-    leading={<AppText>{kind === "checkbox" ? checked ? "☑" : "☐" : checked ? "◉" : "○"}</AppText>} />;
+    leading={<AppText variant="caption">{kind === "checkbox" ? checked ? "☑" : "☐" : checked ? "◉" : "○"}</AppText>} />;
 }
 
 const styles = StyleSheet.create({
-  bottomAction: { flex: 1, minHeight: 48 },
+  bottomAction: { flex: 1, minHeight: controlSize.md },
   choiceCell: { flex: 1, minWidth: 0 },
-  choiceButton: { minHeight: 44, paddingHorizontal: 4 },
-  companyGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 8 },
+  choiceButton: { minHeight: controlSize.md, paddingHorizontal: spacing.xs },
+  companyTab: { flex: 1, minHeight: controlSize.md, alignItems: "center", justifyContent: "center", borderBottomWidth: spacing.xxs },
+  savedSignature: { width: "100%", height: spacing.xxxl * 4 },
+  companyGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: spacing.sm },
   companyCell: { width: "49%" },
   companyLogo: { width: 28, height: 25 },
-  companyButton: { height: 52, paddingHorizontal: 6 },
+  companyButton: { minHeight: controlSize.lg, paddingHorizontal: spacing.xs },
   thumbnail: { width: 72, height: 72 },
 });
 

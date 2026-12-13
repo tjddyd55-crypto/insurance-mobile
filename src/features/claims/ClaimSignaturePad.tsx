@@ -2,13 +2,14 @@ import { useRef } from "react";
 import { WebView } from "react-native-webview";
 
 import { View } from "react-native";
+import { lightTheme, spacing } from "../../design-system";
 
 
 const HTML = `<!doctype html><html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
-<style>html,body{margin:0;overflow:hidden;background:#fff}.hint[hidden]{display:none}.hint{position:absolute;inset:0;display:grid;place-items:center;color:#65756f;pointer-events:none;font:16px sans-serif}canvas{width:100vw;height:100vh;touch-action:none;display:block}</style>
-</head><body><div class="hint">서명해 주세요</div><canvas width="720" height="360" aria-label="서명 입력"></canvas>
+<style>html,body{margin:0;overflow:hidden;background:${lightTheme.colors.surfaceSubtle}}.hint[hidden]{display:none}.hint{position:absolute;inset:0;display:grid;place-items:center;color:${lightTheme.colors.textSecondary};pointer-events:none;font:${lightTheme.typography.body.fontSize}px sans-serif}canvas{width:100vw;height:100vh;touch-action:none;display:block}</style>
+</head><body><div class="hint">이곳에 직접 서명해 주세요</div><canvas width="720" height="360" aria-label="서명 입력"></canvas>
 <script>
 const canvas = document.querySelector('canvas');
 const ctx = canvas.getContext('2d');
@@ -58,7 +59,7 @@ export function ClaimSignaturePad({ busy, disabled = false, onChange, onDrawingC
         onShouldStartLoadWithRequest={(request) => request.url === "about:blank"}
         domStorageEnabled={false}
         scrollEnabled={false}
-        style={{ height: 160, flex: 0, borderColor: "#56746a", borderWidth: 1 }}
+        style={{ height: spacing.xxxl * 4, flex: 0, borderRadius: lightTheme.radius.md, overflow: "hidden" }}
         onMessage={({ nativeEvent }) => {
           if (nativeEvent.data === "drawing" || nativeEvent.data === "idle") {
             onDrawingChange?.(nativeEvent.data === "drawing");
