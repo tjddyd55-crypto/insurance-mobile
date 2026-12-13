@@ -399,8 +399,9 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
     <Stack gap="sm">
       <AppText variant="label">{title}</AppText>
       {PERSON_FIELDS.map(([field, label]) => (
-        <TextField key={field} label={label} value={field === "ssn" ? formatKoreanResidentNumber(data[key]?.[field]) :
-          field === "phone" ? formatCustomerPhone(data[key]?.[field] ?? "") : data[key]?.[field] ?? ""}
+        <TextField key={field} label={label} value={key === "insured" && field === "ssn" ? formatKoreanResidentNumber(data[key]?.[field]) :
+          key === "insured" && field === "phone" ? formatCustomerPhone(data[key]?.[field] ?? "") : data[key]?.[field] ?? ""}
+          secureTextEntry={key !== "insured" && field === "ssn"}
           keyboardType={field === "name" ? "default" : "number-pad"}
           editable={editable && !busy}
           onChangeText={(value) => update({ [key]: { ...data[key], [field]: value } })} />
@@ -487,60 +488,60 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
           </ClaimSection>
           <ClaimSection>{person("insured", "피보험자")}</ClaimSection>
           <ClaimSection>
-          <AppText variant="label">계약자</AppText>
-          <ChoiceRows columns={2}>
-          {([["same", "피보험자와 동일"], ["different", "직접 입력"]] as const).map(([mode, label]) => (
+            <AppText variant="label">계약자</AppText>
+            <ChoiceRows columns={2}>
+            {([["same", "피보험자와 동일"], ["different", "직접 입력"]] as const).map(([mode, label]) => (
             <ClaimChoice key={mode} label={label} checked={data.contractorMode === mode}
               disabled={!editable || busy} onPress={() => update({ contractorMode: mode })} />
-          ))}
-          </ChoiceRows>
-          {data.contractorMode === "different" ? person("contractor", "계약자") : null}
-          <AppText variant="label">수익자</AppText>
-          <ChoiceRows columns={3}>
-          {([["insured", "피보험자"], ["contractor", "계약자"], ["custom", "직접 입력"]] as const).map(([mode, label]) => (
+            ))}
+            </ChoiceRows>
+            {data.contractorMode === "different" ? person("contractor", "계약자") : null}
+            <AppText variant="label">수익자</AppText>
+            <ChoiceRows columns={3}>
+            {([["insured", "피보험자"], ["contractor", "계약자"], ["custom", "직접 입력"]] as const).map(([mode, label]) => (
             <ClaimChoice key={mode} label={label} checked={data.beneficiaryMode === mode}
               disabled={!editable || busy} onPress={() => update({ beneficiaryMode: mode })} />
-          ))}
-          </ChoiceRows>
-          {data.beneficiaryMode === "custom" ? person("beneficiary", "수익자 직접 입력") : null}
-          <AppText variant="label">보상안내</AppText>
-          <ChoiceRows columns={2}>
-          {([["insured", "피보험자"], ["contractor", "계약자"], ["planner", "설계사"], ["other", "별도 지정"]] as const).map(([target, label]) => (
+            ))}
+            </ChoiceRows>
+            {data.beneficiaryMode === "custom" ? person("beneficiary", "수익자 직접 입력") : null}
+            <AppText variant="label">보상안내</AppText>
+            <ChoiceRows columns={2}>
+            {([["insured", "피보험자"], ["contractor", "계약자"], ["planner", "설계사"], ["other", "별도 지정"]] as const).map(([target, label]) => (
             <ClaimChoice key={target} label={label}
               checked={(data.claimData.notifyTarget ?? data.claimData.notify_target ?? "insured") === target}
               disabled={!editable || busy} onPress={() => update({ claimData: { ...data.claimData, notifyTarget: target, notify_target: target } })} />
-          ))}
-          </ChoiceRows>
-          {(data.claimData.notifyTarget ?? data.claimData.notify_target) === "other"
+            ))}
+            </ChoiceRows>
+            {(data.claimData.notifyTarget ?? data.claimData.notify_target) === "other"
             ? fields("claimData", [["notifyName", "안내 대상 이름"], ["notifyPhone", "안내 대상 연락처"]])
             : null}
           </ClaimSection>
           <ClaimSection>
-          <AppText variant="label">사고정보</AppText>
-          <ChoiceRows columns={3}>
-          {([["disease", "질병"], ["injury", "상해"], ["traffic", "교통사고"]] as const).map(([value, label]) => (
+            <AppText variant="label">사고정보</AppText>
+            <ChoiceRows columns={3}>
+            {([["disease", "질병"], ["injury", "상해"], ["traffic", "교통사고"]] as const).map(([value, label]) => (
             <ClaimChoice key={value} label={label} checked={data.claimData.claimType === value}
               disabled={!editable || busy} onPress={() => update({ claimData: { ...data.claimData, claimType: value } })} />
-          ))}
-          </ChoiceRows>
-          {fields("claimData", data.claimData.claimType === "injury" || data.claimData.claimType === "traffic"
+            ))}
+            </ChoiceRows>
+            {fields("claimData", data.claimData.claimType === "injury" || data.claimData.claimType === "traffic"
             ? ACCIDENT_FIELDS : ACCIDENT_FIELDS.slice(2))}
           </ClaimSection>
           <ClaimSection>
-          <AppText variant="label">보험금 수령계좌</AppText>
-          <ChoiceRows columns={2}>
-          {([["auto_debit", "보험료 자동이체 계좌"], ["normal", "계좌 직접 입력"]] as const).map(([mode, label]) => (
+            <AppText variant="label">보험금 수령계좌</AppText>
+            <ChoiceRows columns={2}>
+            {([["auto_debit", "보험료 자동이체 계좌"], ["normal", "계좌 직접 입력"]] as const).map(([mode, label]) => (
             <ClaimChoice key={mode} label={label}
               checked={(data.paymentData.accountType === "manual" ? "normal" : data.paymentData.accountType ?? "auto_debit") === mode}
               disabled={!editable || busy} onPress={() => update({ paymentData: {
                 ...data.paymentData, accountType: mode, ...(mode === "normal" ? { holderMode: "custom" } : {}),
               } })} />
-          ))}
-          </ChoiceRows>
-          {["normal", "manual"].includes(data.paymentData.accountType) ? fields("paymentData", BANK_FIELDS) : null}
+            ))}
+            </ChoiceRows>
+            {["normal", "manual"].includes(data.paymentData.accountType) ? fields("paymentData", BANK_FIELDS) : null}
           </ClaimSection>
           <ClaimSection>
-          {signers.map(person => {
+            {signers.map(person => {
             const signed = person.targets.length > 0 && person.targets.every(target => target.state === "signed");
             const targets = person.targets.filter(target => rewriting.includes(person.personKey) || target.state !== "signed");
             const unavailable = !editable || busy || drawing || !selected.length || !person.personName.trim();
@@ -588,14 +589,14 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
                   }} /> : null}
               </Stack>
             );
-          })}
-          {caseId && Object.values(remoteRoles).some(Boolean) ? <Button label="서명 상태 새로고침" variant="secondary" disabled={busy || signatures.isFetching}
+            })}
+            {caseId && Object.values(remoteRoles).some(Boolean) ? <Button label="서명 상태 새로고침" variant="secondary" disabled={busy || signatures.isFetching}
             onPress={() => void signatures.refetch()} /> : null}
-          {!selected.length ? <AppText variant="caption">서명과 PDF 생성을 하려면 사용 가능한 보험회사를 선택해 주세요.</AppText> : null}
-          {prepareSignature.isError || signatures.isError ? (
+            {!selected.length ? <AppText variant="caption">서명과 PDF 생성을 하려면 사용 가능한 보험회사를 선택해 주세요.</AppText> : null}
+            {prepareSignature.isError || signatures.isError ? (
             <AppText color="textSecondary">{prepareSignature.error?.message ?? "서명 상태를 불러오지 못했습니다."}</AppText>
-          ) : null}
-          {selected.length ? <Button label="서명 문서 확인" size="sm" variant="ghost" disabled={busy || drawing}
+            ) : null}
+            {selected.length ? <Button label="서명 문서 확인" size="sm" variant="ghost" disabled={busy || drawing}
             onPress={async () => {
               try {
                 if (editable && (!saved || !requests.length)) await save.mutateAsync(false);
@@ -606,13 +607,13 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
             }} /> : null}
           </ClaimSection>
           <ClaimSection>
-          <AppText variant="label">첨부자료</AppText>
-          <Button label="카메라 촬영" variant="secondary" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("camera")} />
-          <Button label="갤러리 사진 선택" variant="secondary" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("gallery")} />
-          <Button label="PDF 파일 선택" variant="secondary" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("files")} />
-          <Button label="고객앱 청구 첨부파일 가져오기" variant="secondary" disabled={!editable || !record.customerId || busy || drawing}
+            <AppText variant="label">첨부자료</AppText>
+            <Button label="카메라 촬영" variant="secondary" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("camera")} />
+            <Button label="갤러리 사진 선택" variant="secondary" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("gallery")} />
+            <Button label="PDF 파일 선택" variant="secondary" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("files")} />
+            <Button label="고객앱 청구 첨부파일 가져오기" variant="secondary" disabled={!editable || !record.customerId || busy || drawing}
             onPress={() => setAppAttachmentPicker(open => !open)} />
-          {appAttachmentPicker ? <Card variant="outlined"><Stack gap="sm">
+            {appAttachmentPicker ? <Card variant="outlined"><Stack gap="sm">
             {appFiles.isPending ? <AppText>고객앱 청구 접수 내역을 불러오는 중…</AppText> : null}
             {appFiles.isError ? <Button label="첨부 목록 다시 불러오기" onPress={() => void appFiles.refetch()} /> : null}
             {appFiles.data && !appFiles.data.requests.some(item => item.files.length) ? <AppText>가져올 첨부파일이 없습니다.</AppText> : null}
@@ -634,13 +635,13 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
             </Stack>)}
             <Button label={`선택 파일 ${appAttachmentIds.length}개 추가`} disabled={busy || !appAttachmentIds.length}
               loading={importFile.isPending} onPress={() => importFile.mutate(appAttachmentIds)} />
-          </Stack></Card> : null}
-          {attachments.length > 0 ? <Button label="첨부 전체 제외" variant="secondary" disabled={!editable || busy}
+            </Stack></Card> : null}
+            {attachments.length > 0 ? <Button label="첨부 전체 제외" variant="secondary" disabled={!editable || busy}
             onPress={() => changeAttachments([])} /> : null}
-          {pickFiles.isError ? <AppText color="textSecondary">{pickFiles.error.message || "첨부자료를 올리지 못했습니다."}</AppText> : null}
-          {attachmentChanges ? <AppText variant="caption">첨부 변경 사항은 다음 저장, 첨부 또는 PDF 생성 시 반영됩니다.</AppText> : null}
-          {importFile.isError ? <AppText color="textSecondary">고객 파일을 불러오지 못했습니다.</AppText> : null}
-          {attachments.map((file, index) => (
+            {pickFiles.isError ? <AppText color="textSecondary">{pickFiles.error.message || "첨부자료를 올리지 못했습니다."}</AppText> : null}
+            {attachmentChanges ? <AppText variant="caption">첨부 변경 사항은 다음 저장, 첨부 또는 PDF 생성 시 반영됩니다.</AppText> : null}
+            {importFile.isError ? <AppText color="textSecondary">고객 파일을 불러오지 못했습니다.</AppText> : null}
+            {attachments.map((file, index) => (
             <Card key={file.id} variant="outlined">
               <Stack gap="xs">
                 <AppText>{file.fileName}</AppText>
@@ -679,13 +680,13 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
                 </Inline>
               </Stack>
             </Card>
-          ))}
-          <AppText variant="caption">첨부자료 {attachments.length}개</AppText>
+            ))}
+            <AppText variant="caption">첨부자료 {attachments.length}개</AppText>
           </ClaimSection>
           <ClaimSection>
-          <AppText variant="label">최종 PDF</AppText>
-          <AppText variant="caption">청구서·동의서·첨부자료를 하나로</AppText>
-          <Button label="PDF 생성" variant="actionEmphasis" loading={generate.isPending} disabled={!editable || busy || drawing || !selected.length}
+            <AppText variant="label">최종 PDF</AppText>
+            <AppText variant="caption">청구서·동의서·첨부자료를 하나로</AppText>
+            <Button label="PDF 생성" variant="actionEmphasis" loading={generate.isPending} disabled={!editable || busy || drawing || !selected.length}
             onPress={() => {
               if (!Object.keys(strokes).length) { generate.mutate(false); return; }
               Alert.alert("서명 저장 및 PDF 생성", "서명자가 청구서와 개인정보 동의서를 확인하고 동의한 경우에만 진행해 주세요.", [
@@ -693,19 +694,19 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
                 { text: "동의 및 생성", onPress: () => generate.mutate(true) },
               ]);
             }} />
-          {saved && !Object.keys(strokes).length ? requests.filter(item => selected.includes(item.insuranceCompanyId) && finalPdf(item)).map(item => (
+            {saved && !Object.keys(strokes).length ? requests.filter(item => selected.includes(item.insuranceCompanyId) && finalPdf(item)).map(item => (
             <Button key={item.id} label={`${item.companyName ?? "보험회사"} 청구서`}
               variant="secondary" disabled={busy}
               onPress={() => openLocalPdf.mutate({
                 finalRequest: item,
                 url: `${path}/requests/${item.id}/documents/full?disposition=inline`,
               })} />
-          )) : null}
-          {requests.some(item => item.generated && (item.pdfStale || !saved || Object.keys(strokes).length > 0))
+            )) : null}
+            {requests.some(item => item.generated && (item.pdfStale || !saved || Object.keys(strokes).length > 0))
             ? <AppText variant="caption">변경된 서류는 최신 PDF를 생성한 후 사용할 수 있습니다.</AppText> : null}
-          {imagePreview.isError ? <AppText color="textSecondary">미리보기를 열지 못했습니다.</AppText> : null}
-          {fileNotice ? <AppText>{fileNotice}</AppText> : null}
-          {saveNotice ? <AppText color={saveNotice.error ? "danger" : "success"}>{saveNotice.message}</AppText> : null}
+            {imagePreview.isError ? <AppText color="textSecondary">미리보기를 열지 못했습니다.</AppText> : null}
+            {fileNotice ? <AppText>{fileNotice}</AppText> : null}
+            {saveNotice ? <AppText color={saveNotice.error ? "danger" : "success"}>{saveNotice.message}</AppText> : null}
           </ClaimSection>
           <Inline gap="sm">
             <Button label="나가기" style={styles.bottomAction} variant="secondary"
