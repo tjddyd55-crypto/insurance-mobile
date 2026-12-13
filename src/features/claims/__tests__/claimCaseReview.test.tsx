@@ -93,8 +93,9 @@ test("renders one inline signature pad per person and opens the existing PDF vie
   await waitFor(() => expect(ui.getByRole("button", { name: "대면 서명 입력 영역" })).toBeEnabled());
   fireEvent.press(ui.getByRole("button", { name: "대면 서명 입력 영역" }));
   expect(ui.getAllByText("대면 서명 입력 영역")).toHaveLength(1);
-  expect(await ui.findByText("테스트 보험사 동의서 확인")).toBeTruthy();
-  fireEvent.press(await ui.findByText("테스트 보험사 청구서 확인"));
+  fireEvent.press(ui.getByRole("button", { name: "서명 문서 확인" }));
+  expect(await ui.findByRole("button", { name: "동의서 확인" })).toBeTruthy();
+  fireEvent.press(ui.getByRole("button", { name: "청구서 확인" }));
   expect(await ui.findByText("PDF 렌더 완료")).toBeTruthy();
   expect(downloadRemoteFile).toHaveBeenCalledWith(expect.objectContaining({
     url: "https://example.test/api/insurance-claim/cases/12/requests/56/preview/claim",
@@ -215,6 +216,55 @@ test("opens a fresh draft for attachments and reuses it for signing and PDF gene
   expect(api).toHaveBeenCalledWith("/api/insurance-claim/cases/12/attachments", expect.objectContaining({ method: "POST" }));
   expect(api).toHaveBeenCalledWith("/api/insurance-claim/cases/12/generate", expect.objectContaining({ method: "POST" }));
   share.mockRestore();
+  ui.unmount();
+  queryClient.clear();
+});
+
+test("retains an edited generated case when save-and-exit fails, then discards only on request", async () => {
+  const person = { name: "합성 고객", ssn: "", phone: "" };
+  const record: ClaimCase = {
+    id: 12, customerId: 34, status: "generated", editable: true, attachments: [],
+    requests: [{ id: 56, companyName: "테스트 보험사", generated: true, insuranceCompanyId: 78,
+      generatedDocumentMetadata: { documents: [{ kind: "full" }] } }],
+    commonData: {
+      insured: person, contractor: person, beneficiary: person,
+      contractorMode: "same", beneficiaryMode: "insured", claimData: {}, paymentData: {},
+    },
+  };
+  const api = jest.mocked(apiRequest);
+  api.mockClear();
+  api.mockImplementation(async (path, options) => {
+    if (options?.method === "PATCH") throw new Error("저장 재시도 필요");
+    if (path.endsWith("/signature-status")) return { requests: [] } as never;
+    if (path.endsWith("/availability")) return { companies: [] } as never;
+    return {} as never;
+  });
+  const onClose = jest.fn();
+  let exitOption = "저장하고 나가기";
+  const confirm = jest.spyOn(Alert, "alert").mockImplementation((_title, _body, buttons) => {
+    buttons?.find(button => button.text === exitOption)?.onPress?.();
+  });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
+  const ui = render(
+    <SafeAreaProvider initialMetrics={{
+      frame: { x: 0, y: 0, width: 360, height: 800 },
+      insets: { left: 0, right: 0, top: 0, bottom: 0 },
+    }}><DesignSystemProvider><QueryClientProvider client={queryClient}>
+      <ClaimCaseEditor record={record} token="synthetic-token" onClose={onClose} />
+    </QueryClientProvider></DesignSystemProvider></SafeAreaProvider>,
+  );
+  expect(ui.getByRole("button", { name: "테스트 보험사 청구서" })).toBeEnabled();
+  fireEvent.changeText(ui.getByLabelText("사고경위"), "수정 내용");
+  expect(ui.queryByRole("button", { name: "테스트 보험사 청구서" })).toBeNull();
+  fireEvent.press(ui.getByRole("button", { name: "나가기" }));
+  expect(await ui.findByText("저장 재시도 필요")).toBeTruthy();
+  expect(onClose).not.toHaveBeenCalled();
+  expect(api).toHaveBeenCalledWith("/api/insurance-claim/cases/12", expect.objectContaining({ method: "PATCH" }));
+  exitOption = "그냥 나가기";
+  fireEvent.press(ui.getByRole("button", { name: "나가기" }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(api.mock.calls.filter(([, options]) => options?.method === "PATCH")).toHaveLength(1);
+  confirm.mockRestore();
   ui.unmount();
   queryClient.clear();
 });

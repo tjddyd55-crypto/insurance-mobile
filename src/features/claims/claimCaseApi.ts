@@ -16,6 +16,7 @@ export type ClaimCase = {
   id: number;
   customerId: number | null;
   status?: string;
+  editable?: boolean;
   commonData: CommonData;
   attachments: Attachment[];
   requests: Request[];
