@@ -211,6 +211,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, o
         url: resolveApiUrl(url), fileName: "claim-review.pdf", mimeType: "application/pdf",
         headers: { Authorization: `Bearer ${token}` },
       }).then((result) => ({ uri: result.uri, nextReview })),
+    onMutate: () => { setFileNotice(""); setSaveNotice(null); },
     onSuccess: (result) => {
       closePdf();
       setPdfError(false);
@@ -275,7 +276,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, o
   const generate = useMutation({
     mutationFn: async (includeSignatures: boolean) => {
       const currentPath = saved && !includeSignatures ? path : await save.mutateAsync(includeSignatures);
-      return apiRequest<{ case: ClaimCase }>(`${currentPath}/generate`, { token, method: "POST", body: "{}" });
+      return apiRequest<{ case: ClaimCase }>(`${currentPath}/generate`, { token, method: "POST", body: "{}", timeoutMs: 120_000 });
     },
     onMutate: () => { setSaveNotice(null); setFileNotice(""); },
     onSuccess: (result) => {
