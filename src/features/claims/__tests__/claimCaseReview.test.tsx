@@ -52,12 +52,22 @@ test("renders one inline signature pad per person and opens the existing PDF vie
     },
     requests: [{ id: 56, companyName: "테스트 보험사", generated: false, insuranceCompanyId: 78 }],
   };
-  jest.mocked(apiRequest).mockImplementation(async (path) => {
+  let signatureAttempts = 0;
+  let firstSignatureBody: unknown;
+  jest.mocked(apiRequest).mockImplementation(async (path, options) => {
     if (path.endsWith("/signature-status")) return { requests: [{
       requestId: 56, documentRevision: "v1", documentsReady: true,
       requiredSigners: [{ role: "insured", label: "피보험자", personName: person.name, personKey: "person1", state: "missing" }],
     }] } as never;
-    if (path.endsWith("/signatures")) return { ok: true } as never;
+    if (path.endsWith("/signatures")) {
+      signatureAttempts++;
+      if (signatureAttempts === 1) {
+        firstSignatureBody = options?.body;
+        throw new Error("테스트 전송 실패");
+      }
+      expect(options?.body).toBe(firstSignatureBody);
+      return { ok: true } as never;
+    }
     if (path.endsWith("/availability")) return { companies: [] } as never;
     if (path.endsWith("/app-requests")) return { requests: [] } as never;
     return { case: record } as never;
@@ -98,6 +108,11 @@ test("renders one inline signature pad per person and opens the existing PDF vie
     "/api/insurance-claim/cases/12/requests/56/signatures",
     expect.objectContaining({ method: "POST", body: expect.stringContaining('"signaturePngBase64":') }),
   ));
+  expect(await ui.findByText(/입력한 서명이 유지됩니다/)).toBeTruthy();
+  fireEvent.press(ui.getByRole("button", { name: "저장" }));
+  expect(await ui.findByText("청구 정보를 저장했습니다.")).toBeTruthy();
+  expect(ui.queryByText(/테스트 전송 실패/)).toBeNull();
+  expect(signatureAttempts).toBe(2);
   confirm.mockRestore();
   ui.unmount();
   queryClient.clear();
