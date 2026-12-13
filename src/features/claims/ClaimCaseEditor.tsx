@@ -297,6 +297,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, o
       const file = {
         url: resolveApiUrl(`${path}/requests/${request.id}/documents/full?disposition=attachment`),
         fileName: document.fileName ?? `${request.companyName ?? "보험회사"}_청구서.pdf`,
+        preserveFileName: true,
         mimeType: "application/pdf",
         headers: { Authorization: `Bearer ${token}` },
       };
@@ -305,7 +306,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, o
     },
     onMutate: () => { setFileNotice(""); setSaveNotice(null); },
     onSuccess: () => setFileNotice("PDF 파일을 준비했습니다."),
-    onError: () => setFileNotice("PDF 파일을 가져오지 못했습니다."),
+    onError: error => setFileNotice(error.message),
   });
   const [imageUri, setImageUri] = useState<string | null>(null);
   const imagePreview = useMutation({
