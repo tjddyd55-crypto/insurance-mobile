@@ -11,10 +11,11 @@ export type CommonData = {
   paymentData: Record<string, string>;
 };
 export type Attachment = { id: string; fileName: string; contentType: string; rotation?: number; customerFileId?: number };
-export type Request = { id: number; insuranceCompanyId: number; companyName: string | null; generated: boolean };
+export type Request = { id: number; insuranceCompanyId: number; companyName: string | null; generated: boolean; pdfStale?: boolean; generatedDocumentMetadata?: { documents?: { kind?: string; type?: string; fileName?: string }[] } };
 export type ClaimCase = {
   id: number;
   customerId: number | null;
+  status?: string;
   commonData: CommonData;
   attachments: Attachment[];
   requests: Request[];
