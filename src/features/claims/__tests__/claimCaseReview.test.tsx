@@ -93,8 +93,9 @@ test("renders one inline signature pad per person and opens the existing PDF vie
   await waitFor(() => expect(ui.getByRole("button", { name: "대면 서명 입력 영역" })).toBeEnabled());
   fireEvent.press(ui.getByRole("button", { name: "대면 서명 입력 영역" }));
   expect(ui.getAllByText("대면 서명 입력 영역")).toHaveLength(1);
-  expect(await ui.findByText("테스트 보험사 동의서 확인")).toBeTruthy();
-  fireEvent.press(await ui.findByText("테스트 보험사 청구서 확인"));
+  fireEvent.press(ui.getByRole("button", { name: "서명 문서 확인" }));
+  expect(await ui.findByRole("button", { name: "동의서 확인" })).toBeTruthy();
+  fireEvent.press(ui.getByRole("button", { name: "청구서 확인" }));
   expect(await ui.findByText("PDF 렌더 완료")).toBeTruthy();
   expect(downloadRemoteFile).toHaveBeenCalledWith(expect.objectContaining({
     url: "https://example.test/api/insurance-claim/cases/12/requests/56/preview/claim",

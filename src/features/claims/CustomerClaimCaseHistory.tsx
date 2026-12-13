@@ -10,6 +10,7 @@ type ClaimCaseHistoryRow = {
   createdAt: string;
   updatedAt?: string;
   status: string;
+  editable?: boolean;
   attachmentsCount: number;
   requestSummaries: { companyName: string | null }[];
 };
@@ -70,6 +71,7 @@ export function CustomerClaimCaseHistory({
         <AppText color="textSecondary">등록된 청구 건이 없습니다.</AppText>
       ) : null}
       {history.data?.map((row) => {
+        const editable = row.editable ?? ["draft", "ready", "signature_pending"].includes(row.status);
         const companies = row.requestSummaries.map((request) => request.companyName).filter(Boolean);
         return (
           <Card key={row.id} variant="outlined">
@@ -80,11 +82,11 @@ export function CustomerClaimCaseHistory({
               </Inline>
               <AppText variant="title">{companies.join(" · ") || "보험회사 미선택"}</AppText>
               <AppText variant="caption">첨부 {row.attachmentsCount}개</AppText>
-              {["draft", "ready", "signature_pending"].includes(row.status) ? (
+              {editable ? (
                 <Button label="이어서 작성" variant="secondary" disabled={busy}
                   onPress={() => onOpen({ kind: "resume", caseId: row.id })} />
               ) : null}
-              {!["draft", "ready", "signature_pending"].includes(row.status) ? (
+              {!editable ? (
                 <Button label="재청구" variant="secondary" disabled={busy}
                   onPress={() => onOpen({ kind: "reclaim", caseId: row.id })} />
               ) : null}
