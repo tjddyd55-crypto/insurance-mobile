@@ -188,8 +188,8 @@ test("opens a fresh draft for attachments and reuses it for signing and PDF gene
   fireEvent.press(ui.getByRole("button", { name: "PDF 생성" }));
   expect(await ui.findByText("테스트 보험사 청구서")).toBeTruthy();
   expect(ui.queryByRole("button", { name: "동의서 저장" })).toBeNull();
-  expect(ui.getAllByRole("button", { name: "미리보기", exact: true })).toHaveLength(1);
-  fireEvent.press(ui.getByRole("button", { name: "공유", exact: true }));
+  expect(ui.getAllByRole("button", { name: /^미리보기$/ })).toHaveLength(1);
+  fireEvent.press(ui.getByRole("button", { name: /^공유$/ }));
   await waitFor(() => expect(shareRemoteFile).toHaveBeenCalledWith(expect.objectContaining({
     url: "https://example.test/api/insurance-claim/cases/12/requests/56/documents/full?disposition=attachment",
     fileName: "테스트보험사_청구서_합성고객_20261213.pdf",
