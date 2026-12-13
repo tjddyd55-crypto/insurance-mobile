@@ -1,4 +1,4 @@
-import { File, Paths } from "expo-file-system";
+import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { Platform } from "react-native";
 
@@ -13,6 +13,12 @@ export function buildRemoteCacheFileName(displayName: string): string {
   const extensionMatch = trimmed.match(/(\.[^./\\]+)$/);
   const extension = extensionMatch?.[1] ?? "";
   return `onefc-${Date.now()}${extension}`;
+}
+
+function safeLocalDisplayName(fileName: string): string {
+  const normalized = [...fileName.normalize("NFC")].filter(character => character.charCodeAt(0) >= 32).join("");
+  const sanitized = normalized.replace(/[\\/:*?"<>|]/g, "_").replace(/^\.+/, "").trim();
+  return sanitized || "document.pdf";
 }
 
 const DOWNLOAD_FAILURE_MESSAGE = "파일을 내려받지 못했습니다.";
@@ -40,6 +46,7 @@ type RemoteFileRequest = {
   mimeType: string | null;
   headers?: Record<string, string>;
   timeoutMs?: number;
+  preserveFileName?: boolean;
 };
 
 async function downloadRemoteBytes({
@@ -92,15 +99,22 @@ function saveBlobInBrowser(bytes: Uint8Array, fileName: string, mimeType: string
   return url;
 }
 
-async function saveBytesOnDevice(bytes: Uint8Array, fileName: string): Promise<string> {
-  const file = new File(Paths.cache, buildRemoteCacheFileName(fileName));
+async function saveBytesOnDevice(bytes: Uint8Array, fileName: string, preserveFileName = false): Promise<string> {
+  let file: File;
+  if (preserveFileName) {
+    const directory = new Directory(Paths.cache, `onefc-pdf-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+    directory.create();
+    file = new File(directory, safeLocalDisplayName(fileName));
+  } else {
+    file = new File(Paths.cache, buildRemoteCacheFileName(fileName));
+  }
   file.create({ overwrite: true });
   file.write(bytes);
   return file.uri;
 }
 
-async function shareBytesOnDevice(bytes: Uint8Array, fileName: string, mimeType: string | null): Promise<string> {
-  const uri = await saveBytesOnDevice(bytes, fileName);
+async function shareBytesOnDevice(bytes: Uint8Array, fileName: string, mimeType: string | null, preserveFileName: boolean): Promise<string> {
+  const uri = await saveBytesOnDevice(bytes, fileName, preserveFileName);
   await Sharing.shareAsync(uri, {
     mimeType: mimeType || undefined,
     dialogTitle: fileName,
@@ -138,6 +152,7 @@ export async function downloadRemoteFile(
     mimeType,
     headers,
     timeoutMs = REMOTE_FILE_TIMEOUT_MS,
+    preserveFileName = false,
   }: RemoteFileRequest,
   options?: DownloadRemoteFileOptions,
 ): Promise<DownloadRemoteFileResult> {
@@ -162,7 +177,7 @@ export async function downloadRemoteFile(
     return { uri, savedToUserAccessibleLocation: true };
   }
 
-  const documentFile = new File(Paths.document, buildRemoteCacheFileName(fileName));
+  const documentFile = new File(Paths.document, preserveFileName ? safeLocalDisplayName(fileName) : buildRemoteCacheFileName(fileName));
   documentFile.create({ overwrite: true });
   documentFile.write(bytes);
   return { uri: documentFile.uri, savedToUserAccessibleLocation: true };
@@ -174,6 +189,7 @@ export async function shareRemoteFile({
   mimeType,
   headers,
   timeoutMs = REMOTE_FILE_TIMEOUT_MS,
+  preserveFileName = false,
 }: RemoteFileRequest): Promise<string> {
   if (Platform.OS === "web") {
     const bytes = await downloadRemoteBytes({ url, headers, timeoutMs });
@@ -183,5 +199,5 @@ export async function shareRemoteFile({
     throw new ApiError("이 기기에서는 파일 공유를 사용할 수 없습니다.", 400);
   }
   const bytes = await downloadRemoteBytes({ url, headers, timeoutMs });
-  return shareBytesOnDevice(bytes, fileName, mimeType);
+  return shareBytesOnDevice(bytes, fileName, mimeType, preserveFileName);
 }
