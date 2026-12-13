@@ -83,8 +83,8 @@ test("renders one inline signature pad per person and opens the existing PDF vie
   await waitFor(() => expect(ui.getByRole("button", { name: "대면 서명 입력 영역" })).toBeEnabled());
   fireEvent.press(ui.getByRole("button", { name: "대면 서명 입력 영역" }));
   expect(ui.getAllByText("대면 서명 입력 영역")).toHaveLength(1);
-  expect(await ui.findByText("테스트 보험사 동의서")).toBeTruthy();
-  fireEvent.press(await ui.findByText("테스트 보험사 청구서"));
+  expect(await ui.findByText("테스트 보험사 동의서 확인")).toBeTruthy();
+  fireEvent.press(await ui.findByText("테스트 보험사 청구서 확인"));
   expect(await ui.findByText("PDF 렌더 완료")).toBeTruthy();
   expect(downloadRemoteFile).toHaveBeenCalledWith(expect.objectContaining({
     url: "https://example.test/api/insurance-claim/cases/12/requests/56/preview/claim",
@@ -96,7 +96,7 @@ test("renders one inline signature pad per person and opens the existing PDF vie
   fireEvent.press(ui.getByRole("button", { name: "저장" }));
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(
     "/api/insurance-claim/cases/12/requests/56/signatures",
-    expect.objectContaining({ method: "POST", body: expect.any(FormData) }),
+    expect.objectContaining({ method: "POST", body: expect.stringContaining('"signaturePngBase64":') }),
   ));
   confirm.mockRestore();
   ui.unmount();
@@ -188,7 +188,9 @@ test("opens a fresh draft for attachments and reuses it for signing and PDF gene
   fireEvent.press(ui.getByRole("button", { name: "PDF 생성" }));
   expect(await ui.findByText("테스트 보험사 청구서")).toBeTruthy();
   expect(ui.queryByRole("button", { name: "동의서 저장" })).toBeNull();
-  expect(ui.getAllByRole("button", { name: /^미리보기$/ })).toHaveLength(1);
+  expect(ui.getAllByRole("button", { name: /^테스트 보험사 청구서$/ })).toHaveLength(1);
+  fireEvent.press(ui.getByRole("button", { name: /^테스트 보험사 청구서$/ }));
+  expect(await ui.findByText("PDF 렌더 완료")).toBeTruthy();
   fireEvent.press(ui.getByRole("button", { name: /^공유$/ }));
   await waitFor(() => expect(shareRemoteFile).toHaveBeenCalledWith(expect.objectContaining({
     url: "https://example.test/api/insurance-claim/cases/12/requests/56/documents/full?disposition=attachment",
