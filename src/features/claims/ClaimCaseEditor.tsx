@@ -543,8 +543,15 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
           {prepareSignature.isError || signatures.isError ? (
             <AppText color="textSecondary">{prepareSignature.error?.message ?? "서명 상태를 불러오지 못했습니다."}</AppText>
           ) : null}
-          {requests.length ? <Button label="서명 문서 확인" size="sm" variant="ghost" disabled={busy}
-            onPress={() => setDocumentChooser(true)} /> : null}
+          {selected.length ? <Button label="서명 문서 확인" size="sm" variant="ghost" disabled={busy || drawing}
+            onPress={async () => {
+              try {
+                if (editable && (!saved || !requests.length)) await save.mutateAsync(false);
+                setDocumentChooser(true);
+              } catch (error) {
+                setSaveNotice({ error: true, message: error instanceof Error ? error.message : "서명 문서를 준비하지 못했습니다." });
+              }
+            }} /> : null}
           <AppText variant="heading">첨부자료</AppText>
           <Button label="카메라 촬영" variant="secondary" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("camera")} />
           <Button label="갤러리 사진 선택" variant="secondary" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("gallery")} />
