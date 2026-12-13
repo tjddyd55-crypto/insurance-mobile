@@ -1,4 +1,5 @@
-import { File, Paths } from "expo-file-system";
+import { File } from "expo-file-system";
+import * as Updates from "expo-updates";
 import * as ImagePicker from "expo-image-picker";
 import Pdf from "react-native-pdf";
 import * as DocumentPicker from "expo-document-picker";
@@ -61,6 +62,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, o
   const [appAttachmentIds, setAppAttachmentIds] = useState<number[]>([]);
   const [strokes, setStrokes] = useState<Record<string, { png: string; person: Signer; targets: PersonTarget[]; data: CommonData; companies: number[] }>>({});
   const [canvasVersions, setCanvasVersions] = useState<Record<string, number>>({});
+  const preparedStrokes = useRef(new Map<string, { png: string; person: Signer; targets: PersonTarget[] }>());
   const [rewriting, setRewriting] = useState<string[]>([]);
   const companies = useQuery({
     queryKey: ["claim-company-availability"],
@@ -104,17 +106,26 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, o
           if (stroke.data !== data || stroke.companies !== selected) {
             throw new Error("청구 정보가 변경되었습니다. 서명을 다시 작성해 주세요.");
           }
-          return { ...stroke, ...resolveClaimStrokeTargets(person, targets, latest.requests) };
+          const previous = preparedStrokes.current.get(person.personKey);
+          const resolved = resolveClaimStrokeTargets(
+            previous?.png === stroke.png ? previous.person : person,
+            previous?.png === stroke.png ? previous.targets : targets,
+            latest.requests,
+          );
+          const prepared = { png: stroke.png, ...resolved };
+          preparedStrokes.current.set(person.personKey, prepared);
+          return prepared;
         });
         for (const { person, targets, png } of uploads) {
           for (const target of targets) {
             try {
               await uploadSignature(savePath, token, person, target, png);
             } catch (error) {
-              throw new Error(`${person.label} 서명을 저장하지 못했습니다. 청구 기본 정보는 저장되었습니다. ${error instanceof Error ? error.message : ""}`.trim());
+              throw new Error(`${person.label} 서명을 저장하지 못했습니다. 청구 기본 정보와 입력한 서명이 유지됩니다. 저장을 다시 눌러 주세요. ${error instanceof Error ? error.message : ""}`.trim());
             }
           }
         }
+        preparedStrokes.current.clear();
         setStrokes({});
         setRewriting([]);
       }
@@ -195,6 +206,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, o
       personKey: JSON.stringify([role, person.name, person.ssn, person.phone]), targets: [],
     }];
   }), ...[...grouped.values()].filter(signer => !["insured", "contractor", "beneficiary"].includes(signer.role))];
+  const [finalPreview, setFinalPreview] = useState<Request | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [localPdf, setLocalPdf] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState(false);
@@ -204,18 +216,20 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, o
       if (file.exists) file.delete();
     }
     setLocalPdf(null);
+    setFinalPreview(null);
   };
   const openLocalPdf = useMutation({
-    mutationFn: ({ url, nextReview }: { url: string; nextReview?: Review }) =>
+    mutationFn: ({ url, nextReview, finalRequest }: { url: string; nextReview?: Review; finalRequest?: Request }) =>
       downloadRemoteFile({
         url: resolveApiUrl(url), fileName: "claim-review.pdf", mimeType: "application/pdf",
         headers: { Authorization: `Bearer ${token}` },
-      }).then((result) => ({ uri: result.uri, nextReview })),
+      }).then((result) => ({ uri: result.uri, nextReview, finalRequest })),
     onMutate: () => { setFileNotice(""); setSaveNotice(null); },
     onSuccess: (result) => {
       closePdf();
       setPdfError(false);
         setReview(result.nextReview ?? null);
+      setFinalPreview(result.finalRequest ?? null);
       setLocalPdf(result.uri);
     },
     onError: () => setFileNotice("PDF를 불러오지 못했습니다. 변경된 청구는 최신 PDF를 먼저 생성해 주세요."),
@@ -367,11 +381,18 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, o
 
   const pdfViewer = localPdf ? (
       <KeyboardAwareModal visible onRequestClose={() => { if (!busy) { closePdf(); setReview(null); } }}>
-        <AppText variant="heading">{review?.kind === "claim" ? "청구서 확인" : review?.kind === "consent" ? "동의서 확인" : "첨부 PDF"}</AppText>
+        <AppText variant="heading">{finalPreview ? `${finalPreview.companyName ?? "보험회사"} 청구서` : review?.kind === "claim" ? "청구서 확인" : review?.kind === "consent" ? "동의서 확인" : "첨부 PDF"}</AppText>
         <Pdf key={localPdf} source={{ uri: localPdf }} style={{ flex: 1 }} trustAllCerts={false}
           onError={() => setPdfError(true)} />
         {pdfError ? <AppText>PDF를 표시하지 못했습니다.</AppText> : null}
         {openLocalPdf.isError ? <AppText>다음 문서를 열지 못했습니다. 다시 시도해 주세요.</AppText> : null}
+        {finalPreview ? <Inline wrap>
+          <Button label="저장" variant="secondary" disabled={busy}
+            onPress={() => transfer.mutate({ request: finalPreview, share: false })} />
+          <Button label="공유" variant="secondary" disabled={busy}
+            onPress={() => transfer.mutate({ request: finalPreview, share: true })} />
+          {fileNotice ? <AppText>{fileNotice}</AppText> : null}
+        </Inline> : null}
         <Button label="닫기" variant="secondary" disabled={busy} onPress={() => { closePdf(); setReview(null); }} />
       </KeyboardAwareModal>
   ) : null;
@@ -511,6 +532,17 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, o
           {prepareSignature.isError || signatures.isError ? (
             <AppText color="textSecondary">{prepareSignature.error?.message ?? "서명 상태를 불러오지 못했습니다."}</AppText>
           ) : null}
+          {Object.keys(strokes).length ? Object.values(strokes)
+            .flatMap(item => item.targets)
+            .filter((target, index, list) => list.findIndex(item => item.requestId === target.requestId) === index)
+            .map(target => (
+              <Inline key={target.requestId} gap="xs" wrap>
+                {(["claim", "consent"] as const).map(kind => (
+                  <Button key={kind} label={`${requests.find(item => item.id === target.requestId)?.companyName ?? "보험회사"} ${kind === "claim" ? "청구서" : "동의서"} 확인`}
+                    size="sm" variant="secondary" disabled={busy} onPress={() => openReview({ requestId: target.requestId, kind })} />
+                ))}
+              </Inline>
+            )) : null}
           <AppText variant="heading">첨부자료</AppText>
           <Button label="카메라 촬영" variant="secondary" disabled={busy || drawing} onPress={() => pickFiles.mutate("camera")} />
           <Button label="갤러리 사진 선택" variant="secondary" disabled={busy || drawing} onPress={() => pickFiles.mutate("gallery")} />
@@ -593,7 +625,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, o
                 { text: "재청구", onPress: () => onReclaim(caseId) },
               ])} />
           ) : null}
-          <Button label="PDF 생성" loading={generate.isPending} disabled={busy || drawing || !selected.length || (caseStatus === "generated" && (!saved || !requests.some(item => item.pdfStale)))}
+          <Button label="PDF 생성" loading={generate.isPending} disabled={busy || drawing || !selected.length || (caseStatus === "generated" && (!saved || !requests.some(item => !finalPdf(item))))}
             onPress={() => {
               if (!Object.keys(strokes).length) { generate.mutate(false); return; }
               Alert.alert("서명 저장 및 PDF 생성", "서명자가 청구서와 개인정보 동의서를 확인하고 동의한 경우에만 진행해 주세요.", [
@@ -602,36 +634,21 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, o
               ]);
             }} />
           {saved && !Object.keys(strokes).length ? requests.filter(item => selected.includes(item.insuranceCompanyId) && finalPdf(item)).map(item => (
-            <Card key={item.id} variant="outlined">
-              <Stack gap="xs">
-                <AppText variant="label">{item.companyName ?? "보험회사"} 청구서</AppText>
-                <Inline wrap>
-                  <Button label="미리보기" size="sm" variant="secondary" disabled={busy}
-                    onPress={() => openLocalPdf.mutate({ url: `${path}/requests/${item.id}/documents/full?disposition=inline` })} />
-                  <Button label="저장" size="sm" variant="secondary" disabled={busy}
-                    onPress={() => transfer.mutate({ request: item, share: false })} />
-                  <Button label="공유" size="sm" variant="secondary" disabled={busy}
-                    onPress={() => transfer.mutate({ request: item, share: true })} />
-                </Inline>
-              </Stack>
-            </Card>
+            <Button key={item.id} label={`${item.companyName ?? "보험회사"} 청구서`}
+              variant="secondary" disabled={busy}
+              onPress={() => openLocalPdf.mutate({
+                finalRequest: item,
+                url: `${path}/requests/${item.id}/documents/full?disposition=inline`,
+              })} />
           )) : null}
           {requests.some(item => item.generated && (item.pdfStale || !saved || Object.keys(strokes).length > 0))
             ? <AppText variant="caption">변경된 서류는 최신 PDF를 생성한 후 사용할 수 있습니다.</AppText> : null}
           {imagePreview.isError ? <AppText color="textSecondary">미리보기를 열지 못했습니다.</AppText> : null}
           {fileNotice ? <AppText>{fileNotice}</AppText> : null}
           {saveNotice ? <AppText color={saveNotice.error ? "danger" : "success"}>{saveNotice.message}</AppText> : null}
-          {Object.keys(strokes).length ? Object.values(strokes)
-            .flatMap(item => item.targets)
-            .filter((target, index, list) => list.findIndex(item => item.requestId === target.requestId) === index)
-            .map(target => (
-              <Inline key={target.requestId} gap="xs" wrap>
-                {(["claim", "consent"] as const).map(kind => (
-                  <Button key={kind} label={`${requests.find(item => item.id === target.requestId)?.companyName ?? "보험회사"} ${kind === "claim" ? "청구서" : "동의서"}`}
-                    size="sm" variant="secondary" disabled={busy} onPress={() => openReview({ requestId: target.requestId, kind })} />
-                ))}
-              </Inline>
-            )) : null}
+          <AppText variant="caption" selectable>
+            Runtime {Updates.runtimeVersion ?? "—"} · OTA {Updates.updateId ?? "내장 번들"}
+          </AppText>
           <Button label="작성 닫기" variant="secondary" disabled={busy || drawing} onPress={closeEditor} />
           <Button label="저장" disabled={busy || drawing} loading={save.isPending} onPress={() => {
             if (!Object.keys(strokes).length) { saveManually(false); return; }
@@ -666,20 +683,18 @@ const styles = StyleSheet.create({
 
 
 async function uploadSignature(path: string, token: string, person: Signer, target: PersonTarget, base64: string) {
-  const file = new File(Paths.cache, `claim-signature-${Date.now()}.png`);
-  file.create();
-  try {
-    file.write(base64, { encoding: "base64" });
-    const body = new FormData();
-    body.append("file", { uri: file.uri, name: "signature.png", type: "image/png" } as unknown as Blob);
-    body.append("role", person.role);
-    body.append("method", "in_person");
-    body.append("documentRevision", target.revision);
-    body.append("personKey", person.personKey);
-    body.append("consentConfirmed", "true");
-    const result = await apiRequest<{ ok: boolean }>(`${path}/requests/${target.requestId}/signatures`, { token, method: "POST", body });
-    if (!result.ok) throw new Error("서명 저장에 실패했습니다.");
-  } finally {
-    if (file.exists) file.delete();
-  }
+  const result = await apiRequest<{ ok: boolean }>(`${path}/requests/${target.requestId}/signatures`, {
+    token,
+    method: "POST",
+    timeoutMs: 60_000,
+    body: JSON.stringify({
+      signaturePngBase64: base64,
+      role: person.role,
+      method: "in_person",
+      documentRevision: target.revision,
+      personKey: person.personKey,
+      consentConfirmed: "true",
+    }),
+  });
+  if (!result.ok) throw new Error("서명 저장에 실패했습니다.");
 }
