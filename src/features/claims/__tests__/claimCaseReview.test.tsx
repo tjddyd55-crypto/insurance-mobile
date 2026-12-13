@@ -43,7 +43,7 @@ jest.mock("../ClaimSignaturePad", () => ({
 jest.mock("../../files/remoteFileSharing", () => ({ downloadRemoteFile: jest.fn(), shareRemoteFile: jest.fn() }));
 
 test("renders one inline signature pad per person and opens the existing PDF viewer", async () => {
-  const person = { name: "가상 고객", ssn: "", phone: "" };
+  const person = { name: "가상 고객", ssn: "0000000000000", phone: "01000000000" };
   const record: ClaimCase = {
     id: 12, customerId: 34, attachments: [],
     commonData: {
@@ -54,10 +54,11 @@ test("renders one inline signature pad per person and opens the existing PDF vie
   };
   let signatureAttempts = 0;
   let firstSignatureBody: unknown;
+  let signatureSaved = false;
   jest.mocked(apiRequest).mockImplementation(async (path, options) => {
     if (path.endsWith("/signature-status")) return { requests: [{
       requestId: 56, documentRevision: "v1", documentsReady: true,
-      requiredSigners: [{ role: "insured", label: "피보험자", personName: person.name, personKey: "person1", state: "missing" }],
+      requiredSigners: [{ role: "insured", label: "피보험자", personName: person.name, personKey: "person1", state: signatureSaved ? "signed" : "missing" }],
     }] } as never;
     if (path.endsWith("/signatures")) {
       signatureAttempts++;
@@ -66,6 +67,7 @@ test("renders one inline signature pad per person and opens the existing PDF vie
         throw new Error("테스트 전송 실패");
       }
       expect(options?.body).toBe(firstSignatureBody);
+      signatureSaved = true;
       return { ok: true } as never;
     }
     if (path.endsWith("/availability")) return { companies: [] } as never;
@@ -88,6 +90,8 @@ test("renders one inline signature pad per person and opens the existing PDF vie
       </DesignSystemProvider>
     </SafeAreaProvider>,
   );
+  expect(ui.getByDisplayValue("000000-0000000").props.secureTextEntry).toBeFalsy();
+  expect(ui.getByDisplayValue("010-0000-0000")).toBeTruthy();
   await waitFor(() => expect(ui.getByRole("radio", { name: "비대면서명" })).toBeEnabled());
   fireEvent.press(ui.getByRole("radio", { name: "대면서명" }));
   await waitFor(() => expect(ui.getByRole("button", { name: "대면 서명 입력 영역" })).toBeEnabled());
@@ -114,6 +118,7 @@ test("renders one inline signature pad per person and opens the existing PDF vie
   expect(await ui.findByText("청구 정보를 저장했습니다.")).toBeTruthy();
   expect(ui.queryByText(/테스트 전송 실패/)).toBeNull();
   expect(signatureAttempts).toBe(2);
+  expect(await ui.findByLabelText("저장된 서명")).toBeTruthy();
   confirm.mockRestore();
   ui.unmount();
   queryClient.clear();
@@ -187,6 +192,11 @@ test("opens a fresh draft for attachments and reuses it for signing and PDF gene
   await waitFor(() => expect(attachment).toBeEnabled());
   expect(api).not.toHaveBeenCalledWith("/api/insurance-claim/cases", expect.objectContaining({ method: "POST" }));
   fireEvent.press(ui.getByRole("checkbox", { name: "테스트 보험사" }));
+  fireEvent.press(ui.getByRole("tab", { name: "손해보험" }));
+  expect(ui.queryByRole("checkbox", { name: "테스트 보험사" })).toBeNull();
+  expect(ui.getByText("선택 1개 · 테스트 보험사")).toBeTruthy();
+  fireEvent.press(ui.getByRole("tab", { name: "생명보험" }));
+  expect(ui.getByRole("checkbox", { name: "테스트 보험사" })).toBeChecked();
   fireEvent.press(ui.getByRole("radio", { name: "비대면서명" }));
   fireEvent.press(ui.getByRole("button", { name: "비대면 서명 링크 공유" }));
   await waitFor(() => expect(share).toHaveBeenCalledWith({ message: "https://example.test/claim-sign/test-link" }));
