@@ -6,7 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { apiRequest } from "../../../api/client";
 import { DesignSystemProvider } from "../../../design-system";
-import { downloadRemoteFile } from "../../files/remoteFileSharing";
+import { downloadRemoteFile, shareRemoteFile } from "../../files/remoteFileSharing";
 import { ClaimCaseEditor } from "../ClaimCaseEditor";
 import type { ClaimCase } from "../claimCaseApi";
 
@@ -40,7 +40,7 @@ jest.mock("../ClaimSignaturePad", () => ({
     return <Pressable accessibilityRole="button" disabled={disabled} onPress={() => onChange("synthetic-png")}><Text>대면 서명 입력 영역</Text></Pressable>;
   },
 }));
-jest.mock("../../files/remoteFileSharing", () => ({ downloadRemoteFile: jest.fn() }));
+jest.mock("../../files/remoteFileSharing", () => ({ downloadRemoteFile: jest.fn(), shareRemoteFile: jest.fn() }));
 
 test("renders one inline signature pad per person and opens the existing PDF viewer", async () => {
   const person = { name: "가상 고객", ssn: "", phone: "" };
@@ -78,7 +78,6 @@ test("renders one inline signature pad per person and opens the existing PDF vie
       </DesignSystemProvider>
     </SafeAreaProvider>,
   );
-  await ui.findByText("청구 정보를 저장했습니다.");
   await waitFor(() => expect(ui.getByRole("radio", { name: "비대면서명" })).toBeEnabled());
   fireEvent.press(ui.getByRole("radio", { name: "대면서명" }));
   await waitFor(() => expect(ui.getByRole("button", { name: "대면 서명 입력 영역" })).toBeEnabled());
@@ -143,7 +142,7 @@ test("opens a fresh draft for attachments and reuses it for signing and PDF gene
     if (path === "/api/insurance-claim/cases/12/sign-links") return { url: "https://example.test/claim-sign/test-link" } as never;
     if (path === "/api/insurance-claim/cases/12/attachments") attached = true;
     if (path === "/api/insurance-claim/cases/12/generate") {
-      return { case: { ...created, requests: [{ ...request, generated: true }] } } as never;
+      return { case: { ...created, requests: [{ ...request, generated: true, generatedDocumentMetadata: { documents: [{ kind: "claim" }, { kind: "consent" }, { kind: "full", fileName: "테스트보험사_청구서_합성고객_20261213.pdf" }] } }] } } as never;
     }
     if (path.startsWith("/api/insurance-claim/cases/12")) return { case: {
       ...created, requests: selected ? [request] : [],
@@ -187,7 +186,14 @@ test("opens a fresh draft for attachments and reuses it for signing and PDF gene
     expect.objectContaining({ method: "POST", body: JSON.stringify({ fileIds: [41, 42] }) }));
   await waitFor(() => expect(ui.getByRole("button", { name: "PDF 생성" })).toBeEnabled());
   fireEvent.press(ui.getByRole("button", { name: "PDF 생성" }));
-  expect(await ui.findByRole("button", { name: "첨부 포함 전체 저장" })).toBeTruthy();
+  expect(await ui.findByText("테스트 보험사 청구서")).toBeTruthy();
+  expect(ui.queryByRole("button", { name: "동의서 저장" })).toBeNull();
+  expect(ui.getAllByRole("button", { name: "미리보기", exact: true })).toHaveLength(1);
+  fireEvent.press(ui.getByRole("button", { name: "공유", exact: true }));
+  await waitFor(() => expect(shareRemoteFile).toHaveBeenCalledWith(expect.objectContaining({
+    url: "https://example.test/api/insurance-claim/cases/12/requests/56/documents/full?disposition=attachment",
+    fileName: "테스트보험사_청구서_합성고객_20261213.pdf",
+  })));
   expect(api.mock.calls.filter(([path]) => path === "/api/insurance-claim/cases")).toHaveLength(1);
   expect(api).toHaveBeenCalledWith("/api/insurance-claim/cases/12/attachments", expect.objectContaining({ method: "POST" }));
   expect(api).toHaveBeenCalledWith("/api/insurance-claim/cases/12/generate", expect.objectContaining({ method: "POST" }));
