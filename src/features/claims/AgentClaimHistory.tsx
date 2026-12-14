@@ -10,7 +10,7 @@ import { AppText, Button, Card, IconButton, Inline, Stack, TextField } from '../
 import type { ClaimEntry } from './claimCaseApi';
 import { formatClaimDate } from './claimsModel';
 
-type Row = { id: number; caseId?: number | null; caseEditable?: boolean; customerId?: number; status: string; customerName?: string; insuranceCompanyName?: string;
+type Row = { id: number; caseId?: number | null; caseEditable?: boolean; canDelete?: boolean; customerId?: number; status: string; customerName?: string; insuranceCompanyName?: string;
   createdAt?: string; updatedAt?: string };
 
 export function AgentClaimHistory({ token, busy, onOpen }: {
@@ -45,7 +45,9 @@ export function AgentClaimHistory({ token, busy, onOpen }: {
     },
   });
   const remove = useMutation({
-    mutationFn: (id: number) => apiRequest(`/api/insurance-claim/cases/${id}`, { token, method: 'DELETE' }),
+    mutationFn: (row: Row) => apiRequest(row.caseId
+      ? `/api/insurance-claim/cases/${row.caseId}`
+      : `/api/insurance-claim/requests/${row.id}`, { token, method: 'DELETE' }),
     onSuccess: () => history.refetch(),
   });
   const term = search.trim().toLowerCase();
@@ -76,19 +78,19 @@ export function AgentClaimHistory({ token, busy, onOpen }: {
             <Stack gap="xs">
               <Inline justify="space-between">
                 <AppText variant="title">{row.customerName || '고객'}</AppText>
-                {row.status === 'draft' && row.caseId ? <IconButton accessibilityLabel="청구내역 삭제" variant="ghost" tone="danger"
+                {row.canDelete === true ? <IconButton accessibilityLabel="청구내역 삭제" variant="ghost" tone="danger"
                   icon={(color) => <SymbolView name={{ ios: 'trash', android: 'delete' }} size={18} tintColor={color}
                     fallback={<AppText variant="caption" color="danger">삭제</AppText>} />}
                   disabled={busy || remove.isPending}
                   onPress={() => {
-                    const id = row.caseId;
-                    if (!id) return;
-                    Alert.alert('청구내역 삭제', '이 작성 중 청구를 삭제하시겠습니까?', [
+                    Alert.alert('청구내역을 삭제하시겠습니까?', row.companies.length > 1
+                      ? '이 청구에 포함된 모든 보험회사 내역이 함께 삭제됩니다.' : undefined, [
                       { text: '취소', style: 'cancel' },
-                      { text: '삭제', style: 'destructive', onPress: () => remove.mutate(id) },
+                      { text: '삭제', style: 'destructive', onPress: () => remove.mutate(row) },
                     ]);
                   }} /> : null}
               </Inline>
+              {row.canDelete === false ? <AppText variant="caption">발송 중이거나 기록 보존 대상인 청구는 삭제할 수 없습니다.</AppText> : null}
               <AppText>{row.companies.join(' · ') || '미선택'}</AppText>
               <AppText variant="caption">{formatClaimDate(row.updatedAt ?? row.createdAt ?? '')} · {draft ? '작성 중' : '청구 기록'}</AppText>
               {entry ? <Button label={canResume ? '이어서 작성' : '재청구'} disabled={busy}
