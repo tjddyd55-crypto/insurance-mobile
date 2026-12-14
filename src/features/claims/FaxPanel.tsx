@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Alert, Switch, View } from "react-native";
 import { AppText, Button, TextField, Card, Screen, Stack } from "../../design-system";
 import { KeyboardAwareModal } from "../../design-system/components/KeyboardAwareModal";
-import { useFax, labels, status, locked } from "./useFax";
+import { useFax, labels, status, locked, isMockFax } from "./useFax";
 export function FaxPanel({
   token,
   id,
@@ -29,7 +29,8 @@ export function FaxPanel({
       {f.docs.map((d) => (
         <View key={d.request}>
           <AppText variant="caption">
-            {d.company} · 모의 {status(d)}
+            {d.company} · {isMockFax(f.real) ? "모의 " : ""}
+            {status(d)}
           </AppText>
           {!summary && !locked(d) && (
             <Button
@@ -40,6 +41,9 @@ export function FaxPanel({
           )}
         </View>
       ))}
+      <AppText variant="caption">
+        팩스 발송 완료는 보험사 접수·지급 완료를 의미하지 않습니다.
+      </AppText>
       {!summary && f.docs.length > 1 && (
         <Button
           variant="secondary"
@@ -50,7 +54,12 @@ export function FaxPanel({
       {f.history.length > 0 && (
         <Button
           variant="secondary"
-          label={"모의 발송내역 " + f.history.length + "건"}
+          label={
+            (isMockFax(f.real) ? "모의 " : "") +
+            "발송내역 " +
+            f.history.length +
+            "건"
+          }
           onPress={() => show(!history)}
         />
       )}
@@ -73,7 +82,10 @@ export function FaxPanel({
           <Screen scroll>
             <Card>
               <Stack>
-                <AppText variant="heading">팩스 발송 · 모의 테스트</AppText>
+                <AppText variant="heading">
+                  팩스 발송
+                  {isMockFax(f.real) ? " · 모의 테스트" : ""}
+                </AppText>
                 {f.docs
                   .filter((d) => !mode || mode === d.request)
                   .map((d) => {
@@ -117,6 +129,12 @@ export function FaxPanel({
                 <AppText>
                   {f.invalid ? "팩스번호를 확인해 주세요." : f.message}
                 </AppText>
+                {f.resendFailed ? (
+                  <AppText variant="caption">
+                    이전 발송이 일부 전달되었을 수 있습니다. 중복 발송 여부를
+                    확인한 뒤 진행하세요.
+                  </AppText>
+                ) : null}
                 {f.error ? <AppText>{f.error}</AppText> : null}
                 <Button
                   disabled={!f.ready.length || f.invalid || f.busy}
@@ -130,7 +148,7 @@ export function FaxPanel({
                       [
                         { text: "취소" },
                         {
-                          text: "모의 발송",
+                          text: isMockFax(f.real) ? "모의 발송" : "발송",
                           onPress: async () => {
                             if (await f.send()) open(null);
                           },

@@ -21,18 +21,25 @@ type Doc = {
   recipient: string;
   last?: Job;
 };
-type Data = { enabled: boolean; docs?: Doc[]; history?: Job[] };
+type Data = {
+  enabled: boolean;
+  real?: boolean;
+  docs?: Doc[];
+  history?: Job[];
+};
 export const labels: Record<string, string> = {
   QUEUED: "발송 대기",
+  SUBMITTING: "발송 중",
   PROCESSING: "처리 중",
-  ACCEPTED: "요청 접수",
-  SENDING: "전송 중",
-  SUCCESS: "발송 성공",
+  ACCEPTED: "발송 대기",
+  SENDING: "발송 중",
+  SUCCESS: "발송 완료",
   FAILED: "발송 실패",
-  PARTIAL_SUCCESS: "부분 성공",
-  UNKNOWN: "결과 확인 중",
-  CANCELED: "취소",
+  PARTIAL_SUCCESS: "일부 페이지 발송·확인 필요",
+  UNKNOWN: "확인 필요",
+  CANCELED: "발송 취소",
 };
+export const isMockFax = (real?: boolean) => real !== true;
 export const locked = (d: Doc) => !!d.last && !d.last.completed_at;
 export const status = (d: Doc) => (d.last ? labels[d.last.status] : "미발송");
 export function useFax(token: string, id: number, version: string) {
@@ -117,9 +124,13 @@ export function useFax(token: string, id: number, version: string) {
     error,
     send,
     begin,
+    real: data?.real,
+    resendFailed: ready.some((d) => d.last?.status === "FAILED"),
     message:
       ready.length +
-      "개 보험회사 모의 발송 · 번호 미입력 " +
+      "개 보험회사 " +
+      (isMockFax(data?.real) ? "모의 " : "") +
+      "발송 · 번호 미입력 " +
       (selected.length - ready.length) +
       "곳 제외" +
       (ready.some((d) => d.last) ? " · 재발송 포함" : ""),
