@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText, Card, useAppTheme } from '../../design-system';
 import { formatDayTitle } from '../schedule/scheduleModel';
 import { buildEducationCalendar } from './educationScheduleModel';
+import { educationEmphasisPresentation } from './educationScheduleApi';
 
 const weekdays = ['월', '화', '수', '목', '금'];
 const toneColors = { sunday: 'danger', saturday: 'info', weekday: 'text' } as const;
@@ -54,8 +55,11 @@ export function EducationScheduleCalendar({ weeks, selectedDate, onSelect }: Pro
                     {cell.holiday}
                   </AppText>
                 ) : null}
-                {cell.schedules.map((item, index) => (
-                  <View key={item.id} style={[styles.item, index > 0 && styles.itemGap]}>
+                {cell.schedules.map((item, index) => {
+                  const emphasis = educationEmphasisPresentation(item.emphasis);
+                  return (
+                  <View key={item.id} style={[styles.item, index > 0 && styles.itemGap, emphasis && { backgroundColor: emphasis.backgroundColor, borderLeftColor: emphasis.borderLeftColor }]}>
+                    {emphasis && <AppText style={{ color: emphasis.textColor, fontSize: 10, fontWeight: '700' }}>{emphasis.label}</AppText>}
                     <AppText
                       style={styles.itemTitle}
                       numberOfLines={2}
@@ -77,7 +81,8 @@ export function EducationScheduleCalendar({ weeks, selectedDate, onSelect }: Pro
                       </AppText>
                     ) : null}
                   </View>
-                ))}
+                  );
+                })}
               </Pressable>
             );
           })}
