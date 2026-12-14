@@ -28,7 +28,7 @@ import {
 } from '../../design-system';
 import { getInsurerSites } from '../insurer-sites/insurerSitesApi';
 import { insuranceContactLogo } from './insuranceContactLogo';
-import { getInsuranceCompanyDirectory } from './insuranceContactsApi';
+import { directoryScope, useCompanyDirectory } from './useCompanyDirectory';
 import { buildTelHref, categoryOf, companyMatches, formatPhone } from './insuranceContactsModel';
 import type { CompanyDirectoryEntry, InsuranceCategory } from './types';
 
@@ -43,36 +43,32 @@ export function InsuranceContactsScreen() {
   if (!isGaMemberUser(user)) {
     return <LegacyWebScreen title="원수사 연락처" legacyWebPath="/insurance/contacts" />;
   }
-  return <GaInsuranceContactsScreen />;
+  return <GaInsuranceContactsScreen key={JSON.stringify(directoryScope(user))} />;
 }
 
 /** hook 은 항상 같은 순서로 호출되도록 GA 화면을 별도 컴포넌트로 둔다. */
 function GaInsuranceContactsScreen() {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const theme = useAppTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const [category, setCategory] = useState<InsuranceCategory>('LIFE');
   const [search, setSearch] = useState('');
   const [message, setMessage] = useState('');
-  const query = useQuery({
-    queryKey: ['insurance-company-directory'],
-    queryFn: () => getInsuranceCompanyDirectory(token),
-    enabled: Boolean(token),
-    staleTime: 120_000,
-  });
+  const scope = directoryScope(user);
+  const query = useCompanyDirectory(token, user);
   const logoCategory = category === 'LIFE' ? 'life' : 'non_life';
   const sites = useQuery({
-    queryKey: ['insurer-sites', logoCategory],
+    queryKey: ['insurer-sites', logoCategory, ...scope],
     queryFn: () => getInsurerSites(token, logoCategory),
     enabled: Boolean(token),
     staleTime: 120_000,
   }).data;
-  const { isLoading, isError, error, refetch, isRefetching } = query;
+  const { isLoading, error, refetch, isRefetching } = query;
+  const isError = query.isError || query.isPaused;
   const entries = useMemo(
     () =>
       (query.data ?? [])
-        .filter((entry) => categoryOf(entry) === category && companyMatches(entry, search))
-        .sort((a, b) => a.name.localeCompare(b.name, 'ko')),
+        .filter((entry) => categoryOf(entry) === category && companyMatches(entry, search)),
     [query.data, category, search],
   );
 
@@ -123,7 +119,7 @@ function GaInsuranceContactsScreen() {
         {isLoading ? <LoadingState message="원수사 연락처를 불러오는 중…" /> : null}
         {isError ? (
           <ErrorState
-            title="원수사 연락처를 불러오지 못했습니다"
+            title="최신 연락처 확인 실패 · 이전 정보는 표시하지 않습니다"
             message={
               error instanceof Error
                 ? error.message
