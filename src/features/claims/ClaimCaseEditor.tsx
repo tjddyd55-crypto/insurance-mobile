@@ -1,3 +1,4 @@
+import {FaxPanel} from "./FaxPanel";
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import Pdf from "react-native-pdf";
@@ -702,6 +703,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
                 url: `${path}/requests/${item.id}/documents/full?disposition=inline`,
               })} />
             )) : null}
+            {caseId && saved && !busy && !Object.keys(strokes).length && requests.some(item => finalPdf(item)) ? <FaxPanel key={caseId} id={caseId} token={token}/> : null}
             {requests.some(item => item.generated && (item.pdfStale || !saved || Object.keys(strokes).length > 0))
             ? <AppText variant="caption">변경된 서류는 최신 PDF를 생성한 후 사용할 수 있습니다.</AppText> : null}
             {imagePreview.isError ? <AppText color="textSecondary">미리보기를 열지 못했습니다.</AppText> : null}

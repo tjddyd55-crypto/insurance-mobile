@@ -1,3 +1,4 @@
+import {FaxPanel} from "./FaxPanel";
 import { useQuery } from "@tanstack/react-query";
 
 import { apiRequest } from "../../api/client";
@@ -75,6 +76,7 @@ export function CustomerClaimCaseHistory({
         const companies = row.requestSummaries.map((request) => request.companyName).filter(Boolean);
         return (
           <Card key={row.id} variant="outlined">
+          <FaxPanel summary token={token} id={row.id}/>
             <Stack gap="xs">
               <Inline justify="space-between">
                 <AppText variant="caption">{formatClaimDate(row.createdAt)}</AppText>

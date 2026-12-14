@@ -1,3 +1,4 @@
+import {FaxPanel} from "./FaxPanel";
 import { useState } from 'react';
 import { Alert } from 'react-native';
 import { SymbolView } from 'expo-symbols';
@@ -71,6 +72,7 @@ export function AgentClaimHistory({ token, busy, onOpen }: {
           : draft ? null : { kind: 'legacy_reclaim', requestId: row.id };
         return (
           <Card key={key} variant="outlined">
+          {row.caseId ? <FaxPanel summary token={token} id={row.caseId}/> : null}
             <Stack gap="xs">
               <Inline justify="space-between">
                 <AppText variant="title">{row.customerName || '고객'}</AppText>
