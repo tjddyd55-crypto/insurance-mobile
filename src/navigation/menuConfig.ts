@@ -109,6 +109,13 @@ export const USER_APP_MENU: NativeMenuSection[] = [
     roles: USER_ROLES,
     children: [
       link({
+        id: 'work-dashboard',
+        label: '업무 대시보드',
+        legacyWebPath: '/work-dashboard',
+        nativePath: '/work-dashboard',
+        mode: 'NATIVE',
+      }),
+      link({
         id: 'ta-call',
         label: '오늘의 TA',
         legacyWebPath: '/ta-call',
