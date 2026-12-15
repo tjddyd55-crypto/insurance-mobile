@@ -285,6 +285,7 @@ export function CustomerDetailScreen({ customerId }: CustomerDetailScreenProps) 
               <CustomerNameDetailRow name={customer.name} gender={customer.gender} />
               <AppText variant="caption">{customer.contractStatus === 'UNCONTRACTED' ? '미계약고객' : '계약고객'}</AppText>
               <DetailRow
+                profileValueStyle
                 label="연락처"
                 value={formatCustomerDetailValue(
                   customer.phone ? formatCustomerPhone(customer.phone) : "",
@@ -293,6 +294,7 @@ export function CustomerDetailScreen({ customerId }: CustomerDetailScreenProps) 
               <CustomerSsnDetailRow customerId={customer.id} ssn={customer.ssn} />
               <CustomerNextAgeDateDetailRow nextAgeDate={customer.nextAgeDate} />
               <DetailRow
+                profileValueStyle
                 label="보험나이"
                 value={
                   customer.insuranceAge != null
@@ -300,18 +302,20 @@ export function CustomerDetailScreen({ customerId }: CustomerDetailScreenProps) 
                     : formatCustomerDetailValue("")
                 }
               />
-              <DetailRow label="문자 수신" value={customer.smsOptOut ? "수신 거부" : "수신 허용"} />
+              <DetailRow profileValueStyle label="문자 수신" value={customer.smsOptOut ? "수신 거부" : "수신 허용"} />
               <DetailRow
+                profileValueStyle
                 label="통신사"
                 value={formatCustomerDetailValue(
                   formatCustomerMobileCarrierDisplay(customer.carrier),
                 )}
               />
-              <DetailRow label="주소" value={formatCustomerDetailValue(customer.address)} />
-              <DetailRow label="키 / 몸무게" value={formatCustomerBodySize(customer)} />
-              <DetailRow label="직업·회사·지역" value={formatCustomerDetailValue(customer.job)} />
-              <DetailRow label="운전 여부" value={formatCustomerDriver(customer)} />
+              <DetailRow profileValueStyle label="주소" value={formatCustomerDetailValue(customer.address)} />
+              <DetailRow profileValueStyle label="키 / 몸무게" value={formatCustomerBodySize(customer)} />
+              <DetailRow profileValueStyle label="직업·회사·지역" value={formatCustomerDetailValue(customer.job)} />
+              <DetailRow profileValueStyle label="운전 여부" value={formatCustomerDriver(customer)} />
               <DetailRow
+                profileValueStyle
                 label="유입 경로"
                 value={formatCustomerInflowSourceDisplay(
                   customer.inflowSource,
@@ -321,26 +325,31 @@ export function CustomerDetailScreen({ customerId }: CustomerDetailScreenProps) 
 
               <DetailSubsectionLabel label="건강/보험 참고" emphasis="body" />
               <DetailRow
+                profileValueStyle
                 label="수술·치료 관련"
                 value={formatCustomerDetailValue(customer.notes.treatmentHistoryNote)}
               />
               <DetailRow
+                profileValueStyle
                 label="약 복용 관련"
                 value={formatCustomerDetailValue(customer.notes.medicationHistoryNote)}
               />
 
               <DetailSubsectionLabel label="보험 가입" emphasis="body" />
               <DetailRow
+                profileValueStyle
                 label="보험 가입 내역"
                 value={formatCustomerDetailValue(customer.notes.insuranceHistory)}
               />
 
               <DetailSubsectionLabel label="계좌" emphasis="body" />
               <DetailRow
+                profileValueStyle
                 label="계좌 정보"
                 value={formatCustomerDetailValue(customer.notes.accountNumber)}
               />
               <DetailRow
+                profileValueStyle
                 label="자동이체일"
                 value={formatAutoDebitDayDisplay(customer.notes.autoDebitDay)}
               />

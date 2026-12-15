@@ -122,22 +122,25 @@ export function DetailRow({
   label,
   value,
   compactLabel = false,
+  profileValueStyle = false,
 }: {
   label: string;
   value: string;
   compactLabel?: boolean;
+  /** 기본정보 카드 — 등록값 진하게, 미등록(—) 보조색·일반 굵기 */
+  profileValueStyle?: boolean;
 }) {
   const theme = useAppTheme();
   const styles = useMemo(() => createDetailStyles(theme), [theme]);
-  const isEmpty = value === CUSTOMER_DETAIL_EMPTY_VALUE;
+  const isProfileEmpty = profileValueStyle && value === CUSTOMER_DETAIL_EMPTY_VALUE;
   return (
     <View style={styles.row}>
       <AppText variant="body" color="textSecondary" style={[styles.label, compactLabel && styles.compactLabel]}>
         {label}
       </AppText>
       <DetailValueText
-        variant={isEmpty ? "body" : "bodyStrong"}
-        color={isEmpty ? "textSecondary" : undefined}
+        variant={isProfileEmpty ? "body" : "bodyStrong"}
+        color={isProfileEmpty ? "textSecondary" : undefined}
         style={styles.value}
         accessibilityLabel={`${label}, ${value}`}
       >
