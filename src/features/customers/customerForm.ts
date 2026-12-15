@@ -1,3 +1,4 @@
+import { autoDebitDayFromFormValue, autoDebitDayToFormValue } from "./customerAutoDebitDay";
 import {
   EMPTY_ADDRESS_SEARCH,
   formatAddressForSave,
@@ -57,6 +58,8 @@ export type CustomerFormState = {
   referrerName: string;
   insuranceHistory: string;
   accountNumber: string;
+  /** SelectField value — 빈 문자열은 미설정 */
+  autoDebitDay: string;
   treatmentHistoryNote: string;
   medicationHistoryNote: string;
   isFavorite: boolean;
@@ -99,6 +102,7 @@ export const EMPTY_CUSTOMER_FORM: CustomerFormState = {
       items: [],
       insuranceHistory: "",
       accountNumber: "",
+      autoDebitDay: null,
       treatmentHistoryNote: "",
       medicationHistoryNote: "",
     },
@@ -124,6 +128,7 @@ export const EMPTY_CUSTOMER_FORM: CustomerFormState = {
   referrerName: "",
   insuranceHistory: "",
   accountNumber: "",
+  autoDebitDay: "",
   treatmentHistoryNote: "",
   medicationHistoryNote: "",
   isFavorite: false,
@@ -173,6 +178,7 @@ export function customerToForm(customer: CustomerRecord): CustomerFormState {
     referrerName: customer.referrerName ?? "",
     insuranceHistory: customer.notes.insuranceHistory,
     accountNumber: customer.notes.accountNumber,
+    autoDebitDay: autoDebitDayToFormValue(customer.notes.autoDebitDay),
     treatmentHistoryNote: customer.notes.treatmentHistoryNote,
     medicationHistoryNote: customer.notes.medicationHistoryNote,
     isFavorite: customer.isFavorite,
@@ -278,6 +284,7 @@ export function customerBasicFormToPayload(
       items: existing.notes.items ?? [],
       insuranceHistory: form.insuranceHistory.trim(),
       accountNumber: form.accountNumber.trim(),
+      autoDebitDay: autoDebitDayFromFormValue(form.autoDebitDay),
       treatmentHistoryNote: form.treatmentHistoryNote.trim(),
       medicationHistoryNote: form.medicationHistoryNote.trim(),
     },
@@ -316,6 +323,7 @@ export function customerFormToPayload(
       items: existing?.notes.items ?? [],
       insuranceHistory: form.insuranceHistory.trim(),
       accountNumber: form.accountNumber.trim(),
+      autoDebitDay: autoDebitDayFromFormValue(form.autoDebitDay),
       treatmentHistoryNote: form.treatmentHistoryNote.trim(),
       medicationHistoryNote: form.medicationHistoryNote.trim(),
     },

@@ -11,6 +11,7 @@ import {
   type AppTextProps,
   type AppTheme,
 } from "../../design-system";
+import { CUSTOMER_DETAIL_EMPTY_VALUE } from "./customerDetailPresentation";
 import {
   customerSectionBorderStyle,
   customerSectionTheme,
@@ -128,12 +129,15 @@ export function DetailRow({
 }) {
   const theme = useAppTheme();
   const styles = useMemo(() => createDetailStyles(theme), [theme]);
+  const isEmpty = value === CUSTOMER_DETAIL_EMPTY_VALUE;
   return (
     <View style={styles.row}>
       <AppText variant="body" color="textSecondary" style={[styles.label, compactLabel && styles.compactLabel]}>
         {label}
       </AppText>
       <DetailValueText
+        variant={isEmpty ? "body" : "bodyStrong"}
+        color={isEmpty ? "textSecondary" : undefined}
         style={styles.value}
         accessibilityLabel={`${label}, ${value}`}
       >
@@ -144,14 +148,27 @@ export function DetailRow({
 }
 
 /** Lightweight in-section label — nested cards 금지. */
-export function DetailSubsectionLabel({ label }: { label: string }) {
+export function DetailSubsectionLabel({
+  label,
+  emphasis = "default",
+}: {
+  label: string;
+  /** 기본정보 내 건강/계좌 등 — 보조색·일반 굵기 */
+  emphasis?: "default" | "body";
+}) {
   const theme = useAppTheme();
   const styles = useMemo(() => createDetailStyles(theme), [theme]);
   return (
     <View style={styles.subsection}>
-      <AppText variant="label" color="textSecondary">
-        {label}
-      </AppText>
+      {emphasis === "body" ? (
+        <AppText variant="body" color="textSecondary">
+          {label}
+        </AppText>
+      ) : (
+        <AppText variant="label" color="textSecondary">
+          {label}
+        </AppText>
+      )}
     </View>
   );
 }

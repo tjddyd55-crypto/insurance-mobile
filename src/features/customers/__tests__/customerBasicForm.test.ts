@@ -34,6 +34,7 @@ const existing: CustomerRecord = {
     items: [{ id: "n1", content: "legacy", createdAt: "2026-01-01" }],
     insuranceHistory: "기존",
     accountNumber: "111",
+    autoDebitDay: 10,
     treatmentHistoryNote: "수술",
     medicationHistoryNote: "약",
   },
@@ -59,6 +60,7 @@ describe("customerBasicFormToPayload", () => {
 
     expect(payload.name).toBe("박성현2");
     expect(payload.notes?.insuranceHistory).toBe("변경");
+    expect(payload.notes?.autoDebitDay).toBe(10);
     expect(payload.notes?.items).toEqual([
       { id: "n1", content: "legacy", createdAt: "2026-01-01" },
     ]);

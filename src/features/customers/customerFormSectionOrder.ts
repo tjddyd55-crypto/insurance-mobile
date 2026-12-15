@@ -50,6 +50,7 @@ export const CUSTOMER_BASIC_EMBEDDED_REFERENCE_FIELD_KEYS = [
   "medicationHistoryNote",
   "insuranceHistory",
   "accountNumber",
+  "autoDebitDay",
 ] as const;
 
 export type CustomerBasicEmbeddedReferenceFieldKey =

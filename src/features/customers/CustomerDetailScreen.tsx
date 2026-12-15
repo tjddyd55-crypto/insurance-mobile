@@ -19,6 +19,7 @@ import {
   type AppTheme,
 } from "../../design-system";
 import { formatCustomerPhone } from "./customerModel";
+import { formatAutoDebitDayDisplay } from "./customerAutoDebitDay";
 import {
   formatCustomerBodySize,
   formatCustomerDetailValue,
@@ -318,7 +319,7 @@ export function CustomerDetailScreen({ customerId }: CustomerDetailScreenProps) 
                 )}
               />
 
-              <DetailSubsectionLabel label="건강/보험 참고" />
+              <DetailSubsectionLabel label="건강/보험 참고" emphasis="body" />
               <DetailRow
                 label="수술·치료 관련"
                 value={formatCustomerDetailValue(customer.notes.treatmentHistoryNote)}
@@ -328,16 +329,20 @@ export function CustomerDetailScreen({ customerId }: CustomerDetailScreenProps) 
                 value={formatCustomerDetailValue(customer.notes.medicationHistoryNote)}
               />
 
-              <DetailSubsectionLabel label="보험 가입" />
+              <DetailSubsectionLabel label="보험 가입" emphasis="body" />
               <DetailRow
                 label="보험 가입 내역"
                 value={formatCustomerDetailValue(customer.notes.insuranceHistory)}
               />
 
-              <DetailSubsectionLabel label="계좌" />
+              <DetailSubsectionLabel label="계좌" emphasis="body" />
               <DetailRow
                 label="계좌 정보"
                 value={formatCustomerDetailValue(customer.notes.accountNumber)}
+              />
+              <DetailRow
+                label="자동이체일"
+                value={formatAutoDebitDayDisplay(customer.notes.autoDebitDay)}
               />
               <CustomerBasicInlineCustomFields
                 customerId={customer.id}
