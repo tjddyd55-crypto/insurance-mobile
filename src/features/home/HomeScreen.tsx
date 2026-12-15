@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 
@@ -22,6 +22,13 @@ import { useRootBackExit } from '../../navigation/useRootBackExit';
 import { isIosCouponUiHidden } from '../billing/iosBillingUiPolicy';
 import { resolveEntitlementMenuNavigationPath } from '../entitlements/featureEntitlementGuard';
 import { resolveHomeMenuIcon } from './homeMenuIcons';
+import { WorkDashboardView } from '../work-dashboard/components/WorkDashboardView';
+import { WorkDashboardHomeEntry } from '../work-dashboard/components/WorkDashboardHomeEntry';
+import {
+  roleHasWorkDashboard,
+  shouldEmbedWorkDashboardOnHome,
+} from '../work-dashboard/config/workDashboardVisibility';
+import { useWorkDashboardController } from '../work-dashboard/hooks/useWorkDashboardController';
 
 export function HomeScreen() {
   const { user } = useAuth();
@@ -33,12 +40,24 @@ export function HomeScreen() {
   const menu = useNativeMenu();
   useRootBackExit();
   const isSuperAdmin = user?.role === 'SUPER_ADMIN';
+  const embedWorkDashboard = shouldEmbedWorkDashboardOnHome(user);
+  const workDashboard = useWorkDashboardController({ enabled: embedWorkDashboard });
 
   return (
     <View style={styles.root}>
       <AppHeader title="홈" />
       <Screen padded={false}>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          refreshControl={
+            embedWorkDashboard ? (
+              <RefreshControl
+                refreshing={workDashboard.refreshing}
+                onRefresh={() => void workDashboard.onRefresh()}
+              />
+            ) : undefined
+          }
+        >
           <Card variant="elevated" style={styles.hero}>
             <Stack gap="sm">
               <Inline justify="space-between" align="flex-start">
@@ -55,6 +74,24 @@ export function HomeScreen() {
               </AppText>
             </Stack>
           </Card>
+
+          {embedWorkDashboard ? (
+            <WorkDashboardView
+              layout="embedded"
+              loading={workDashboard.loading}
+              error={workDashboard.errorMessage}
+              summary={workDashboard.summary}
+              user={workDashboard.user}
+              billingSummary={workDashboard.billingSummary}
+              onRetry={workDashboard.onRetry}
+              onNavigate={workDashboard.navigateTarget}
+              onSmsBalancePress={workDashboard.onSmsBalancePress}
+            />
+          ) : null}
+
+          {roleHasWorkDashboard(user) && !embedWorkDashboard ? (
+            <WorkDashboardHomeEntry onPress={() => router.push('/work-dashboard')} />
+          ) : null}
 
           {isSuperAdmin ? (
             <Card>
