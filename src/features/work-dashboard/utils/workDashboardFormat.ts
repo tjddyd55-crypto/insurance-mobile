@@ -44,7 +44,7 @@ export function todoStatusBadge(
   return { label: '미완료', tone: 'muted' };
 }
 
-export function joinBulletLabelParts(...parts: Array<string | null | undefined>): string {
+export function joinBulletLabelParts(...parts: (string | null | undefined)[]): string {
   return parts
     .map((part) => String(part ?? '').trim())
     .filter((part) => part.length > 0)

@@ -1,7 +1,5 @@
 /** 카드·패널 탭 시 이동하는 네이티브 라우트 (expo-router). */
 
-import { addDaysYmd } from '../../schedule/scheduleModel';
-
 export type WorkDashboardNativePath =
   | string
   | { pathname: string; params?: Record<string, string> };
@@ -36,13 +34,12 @@ export const workDashboardNativeLinks = {
   consultationDetail: (customerId: number) => `/customers/${customerId}/consultations`,
 } as const;
 
-export function reminderListNativePath(type: string, fromYmd: string, toYmd: string): string {
-  return `/notifications?type=${encodeURIComponent(type)}&from=${encodeURIComponent(fromYmd)}&to=${encodeURIComponent(toYmd)}`;
+export function reminderListNativePath(): string {
+  return workDashboardNativeLinks.unreadNewsletters;
 }
 
-export function reminderWithin30NativePath(type: string, todayYmd: string): string {
-  const toYmd = addDaysYmd(todayYmd, 30);
-  return reminderListNativePath(type, todayYmd, toYmd);
+export function reminderWithin30NativePath(): string {
+  return workDashboardNativeLinks.unreadNewsletters;
 }
 
 /** 네이티브에는 공지 관리 화면이 없어 USER·GA_STAFF 는 링크 없음. */

@@ -20,11 +20,8 @@ describe('workDashboardNativeLinks', () => {
     expect(target).toEqual({ pathname: '/schedule', params: { date: '2026-12-15' } });
   });
 
-  it('reminder deep links include the 30-day window', () => {
-    const href = reminderWithin30NativePath('car_expiry', '2026-12-15');
-    expect(href).toContain('/notifications');
-    expect(href).toContain('from=2026-12-15');
-    expect(href).toContain('to=2027-01-14');
+  it('reminder links open the notifications screen without query filters', () => {
+    expect(reminderWithin30NativePath()).toBe('/notifications');
   });
 
   it('ga notice list href is not exposed on native admin routes', () => {

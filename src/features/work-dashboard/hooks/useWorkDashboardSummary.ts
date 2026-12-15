@@ -15,13 +15,14 @@ export function useWorkDashboardSummary() {
     queryFn: () => fetchWorkDashboardSummary(token),
     enabled: Boolean(token && userId),
   });
+  const { refetch } = query;
 
   useFocusEffect(
     useCallback(() => {
       if (token && userId) {
-        void query.refetch();
+        void refetch();
       }
-    }, [query.refetch, token, userId]),
+    }, [refetch, token, userId]),
   );
 
   return query;

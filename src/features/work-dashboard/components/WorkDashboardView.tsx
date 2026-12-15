@@ -82,23 +82,23 @@ export function WorkDashboardView({
     appLinked: number;
   }>(sections, 'customerStats');
   const scheduleList = readSectionData<{
-    items: Array<{
+    items: {
       id: string;
       title: string;
       startAt: string;
       allDay: boolean;
       customerName: string | null;
       status: string;
-    }>;
+    }[];
   }>(sections, 'todayScheduleList');
   const todosList = readSectionData<{
-    items: Array<{
+    items: {
       id: string;
       title: string;
       dueTime: string | null;
       status: string;
       customerName: string | null;
-    }>;
+    }[];
   }>(sections, 'todayTodosList');
   const claims = readSectionData<{ newIntake: number; processing: number; drafts: number }>(
     sections,
@@ -109,28 +109,28 @@ export function WorkDashboardView({
     'customerAlerts',
   );
   const insurerNews = readSectionData<{
-    items: Array<{ id: string; title: string; companyLabel: string; dateLabel: string; isNew: boolean }>;
+    items: { id: string; title: string; companyLabel: string; dateLabel: string; isNew: boolean }[];
   }>(sections, 'latestInsurerNews');
   const gaNotices = readSectionData<{
-    items: Array<{ id: number; title: string; dateLabel: string; isNew: boolean }>;
+    items: { id: number; title: string; dateLabel: string; isNew: boolean }[];
   }>(sections, 'gaNotices');
   const appSms = readSectionData<{ unreadCustomerMessages: number; scheduledSms: number }>(
     sections,
     'customerAppSms',
   );
   const consultations = readSectionData<{
-    items: Array<{
+    items: {
       id: number;
       customerId: number;
       customerName: string;
       summary: string;
       consultationDate: string | null;
-    }>;
+    }[];
   }>(sections, 'recentConsultations');
 
   const nav = (target: WorkDashboardNativePath) => canNavigateWorkDashboardTarget(target, user, billingSummary);
-  const ageWithin30Href = todayYmd ? reminderWithin30NativePath('insurance_age_date', todayYmd) : undefined;
-  const expiryWithin30Href = todayYmd ? reminderWithin30NativePath('car_expiry', todayYmd) : undefined;
+  const ageWithin30Href = todayYmd ? reminderWithin30NativePath() : undefined;
+  const expiryWithin30Href = todayYmd ? reminderWithin30NativePath() : undefined;
   const sectionFailed = (key: string) => sections?.[key]?.status === 'error';
 
   return (
