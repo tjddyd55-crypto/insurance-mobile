@@ -2,6 +2,7 @@ import {
   defaultSectionFlagsForRole,
   isWorkDashboardCardNavigable,
   roleHasWorkDashboard,
+  shouldEmbedWorkDashboardOnHome,
 } from '../config/workDashboardVisibility';
 import { workDashboardNativeLinks } from '../config/workDashboardNativeLinks';
 
@@ -31,5 +32,12 @@ describe('workDashboardVisibility', () => {
 
   it('unknown role has no dashboard', () => {
     expect(roleHasWorkDashboard({ role: 'LOSS_ADJUSTER' } as never)).toBe(false);
+  });
+
+  it('only USER embeds dashboard on home', () => {
+    expect(shouldEmbedWorkDashboardOnHome({ role: 'USER' } as never)).toBe(true);
+    expect(shouldEmbedWorkDashboardOnHome({ role: 'GA_STAFF' } as never)).toBe(false);
+    expect(shouldEmbedWorkDashboardOnHome({ role: 'GA_ADMIN' } as never)).toBe(false);
+    expect(shouldEmbedWorkDashboardOnHome({ role: 'LOSS_ADJUSTER' } as never)).toBe(false);
   });
 });

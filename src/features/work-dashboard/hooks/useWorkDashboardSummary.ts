@@ -6,23 +6,28 @@ import { useAuth } from '../../../auth/AuthProvider';
 import { fetchWorkDashboardSummary } from '../api/workDashboardApi';
 import { workDashboardQueryKeys } from '../queryKeys';
 
-export function useWorkDashboardSummary() {
+type Options = {
+  enabled?: boolean;
+};
+
+export function useWorkDashboardSummary(options: Options = {}) {
+  const fetchEnabled = options.enabled ?? true;
   const { token, user } = useAuth();
   const userId = user?.id ?? '';
 
   const query = useQuery({
     queryKey: workDashboardQueryKeys.summary(userId),
     queryFn: () => fetchWorkDashboardSummary(token),
-    enabled: Boolean(token && userId),
+    enabled: fetchEnabled && Boolean(token && userId),
   });
   const { refetch } = query;
 
   useFocusEffect(
     useCallback(() => {
-      if (token && userId) {
+      if (fetchEnabled && token && userId) {
         void refetch();
       }
-    }, [refetch, token, userId]),
+    }, [fetchEnabled, refetch, token, userId]),
   );
 
   return query;

@@ -76,6 +76,11 @@ export function roleHasWorkDashboard(user: AuthUser | null | undefined): boolean
   return Object.values(flags).some(Boolean);
 }
 
+/** 일반 FC(USER)만 로그인 후 홈 상단에 업무 대시보드를 기본 노출한다. */
+export function shouldEmbedWorkDashboardOnHome(user: AuthUser | null | undefined): boolean {
+  return String(user?.role ?? '').trim() === 'USER';
+}
+
 export function canNavigateWorkDashboardTarget(
   target: WorkDashboardNativePath,
   user: AuthUser | null | undefined,

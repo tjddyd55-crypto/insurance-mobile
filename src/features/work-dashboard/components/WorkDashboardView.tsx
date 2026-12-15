@@ -41,6 +41,8 @@ export type WorkDashboardViewProps = {
   onSmsBalancePress?: () => void;
   refreshing?: boolean;
   onRefresh?: () => void;
+  /** 홈 스크롤 안에 넣을 때 중첩 ScrollView·패딩을 줄인다. */
+  layout?: 'screen' | 'embedded';
 };
 
 export function WorkDashboardView({
@@ -54,6 +56,7 @@ export function WorkDashboardView({
   onSmsBalancePress,
   refreshing = false,
   onRefresh,
+  layout = 'screen',
 }: WorkDashboardViewProps) {
   const theme = useAppTheme();
   const bottomInset = useBottomSafeInset();
@@ -133,13 +136,7 @@ export function WorkDashboardView({
   const expiryWithin30Href = todayYmd ? reminderWithin30NativePath() : undefined;
   const sectionFailed = (key: string) => sections?.[key]?.status === 'error';
 
-  return (
-    <ScrollView
-      contentContainerStyle={[styles.content, { paddingBottom: theme.spacing.xxl + bottomInset }]}
-      refreshControl={
-        onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined
-      }
-    >
+  const body = (
       <Stack gap="md">
         <Stack gap="xs">
           <AppText variant="caption" color="textMuted">
@@ -613,6 +610,20 @@ export function WorkDashboardView({
           </Panel>
         ) : null}
       </Stack>
+  );
+
+  if (layout === 'embedded') {
+    return <View style={styles.embeddedRoot}>{body}</View>;
+  }
+
+  return (
+    <ScrollView
+      contentContainerStyle={[styles.content, { paddingBottom: theme.spacing.xxl + bottomInset }]}
+      refreshControl={
+        onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined
+      }
+    >
+      {body}
     </ScrollView>
   );
 }
@@ -909,6 +920,7 @@ function NewsRow({
 
 function createStyles(theme: AppTheme) {
   return StyleSheet.create({
+    embeddedRoot: { width: '100%' },
     content: {
       padding: theme.spacing.lg,
     },
