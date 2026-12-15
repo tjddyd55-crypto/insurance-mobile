@@ -22,6 +22,8 @@ import { useRootBackExit } from '../../navigation/useRootBackExit';
 import { isIosCouponUiHidden } from '../billing/iosBillingUiPolicy';
 import { resolveEntitlementMenuNavigationPath } from '../entitlements/featureEntitlementGuard';
 import { resolveHomeMenuIcon } from './homeMenuIcons';
+import { WorkDashboardHomeEntry } from '../work-dashboard/components/WorkDashboardHomeEntry';
+import { roleHasWorkDashboard } from '../work-dashboard/config/workDashboardVisibility';
 
 export function HomeScreen() {
   const { user } = useAuth();
@@ -55,6 +57,10 @@ export function HomeScreen() {
               </AppText>
             </Stack>
           </Card>
+
+          {roleHasWorkDashboard(user) ? (
+            <WorkDashboardHomeEntry onPress={() => router.push('/work-dashboard')} />
+          ) : null}
 
           {isSuperAdmin ? (
             <Card>

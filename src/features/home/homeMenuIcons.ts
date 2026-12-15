@@ -3,6 +3,7 @@ import type { AndroidSymbol, SFSymbol } from 'expo-symbols';
 export type HomeMenuIconName = SFSymbol | { ios: SFSymbol; android: AndroidSymbol };
 
 const MENU_ICON_BY_ID: Partial<Record<string, HomeMenuIconName>> = {
+  'work-dashboard': { ios: 'square.grid.2x2.fill', android: 'dashboard' },
   'ta-call': { ios: 'phone.fill', android: 'call' },
   todos: { ios: 'checklist', android: 'checklist' },
   'education-schedule': { ios: 'calendar', android: 'calendar_month' },
