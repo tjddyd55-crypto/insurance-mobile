@@ -197,7 +197,7 @@ const companyHeadingStyles = StyleSheet.create({
   name: { flex: 1, minWidth: 0 },
 });
 
-function GeneralInsuranceCard({ entry, logo, onCopy, styles }: {
+export function GeneralInsuranceCard({ entry, logo, onCopy, styles }: {
   logo: string | null;
   entry: CompanyDirectoryEntry;
   onCopy: (value: string) => void;
@@ -212,7 +212,7 @@ function GeneralInsuranceCard({ entry, logo, onCopy, styles }: {
   return <Card variant="elevated">
     <Stack gap="md">
       <CompanyHeading key={logo ?? entry.name} name={entry.name} logo={logo} />
-      {g.phone.trim() ? <PhoneRow label="전화번호" phone={g.phone} onCopy={onCopy} styles={styles} /> : null}
+      {g.phone.trim() ? <GeneralPhoneRow label="전화번호" phone={g.phone} onCopy={onCopy} styles={styles} /> : null}
       {g.fax.trim() ? <Inline align="center" style={styles.phoneRow}>
         <AppText color="textSecondary" style={styles.label}>FAX</AppText><AppText style={styles.value}>{formatPhone(g.fax)}</AppText>
         <CopyIconButton accessibilityLabel="팩스번호 복사" onPress={() => onCopy(formatPhone(g.fax))} />
@@ -223,14 +223,14 @@ function GeneralInsuranceCard({ entry, logo, onCopy, styles }: {
         {/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(g.email) ? <Button label="메일" size="sm" variant="secondary" onPress={() => { void Linking.openURL('mailto:' + encodeURIComponent(g.email)).catch(() => {}); }} /> : null}
       </Inline> : null}
       {textRows.filter(([,value]) => value.trim()).map(([label,value]) => <Stack key={label} gap="xs"><AppText color="textSecondary" variant="label">{label}</AppText><AppText>{value}</AppText></Stack>)}
-      {oldPhones.filter(([,phone]) => phone.trim()).map(([label,phone]) => <PhoneRow key={label} label={label} phone={phone} onCopy={onCopy} styles={styles} />)}
-      {entry.contacts.map((contact,index) => <PhoneRow key={contact.id || index} label={[contact.position,contact.name].filter(Boolean).join(' · ') || '기존 담당자'} phone={contact.phone} onCopy={onCopy} styles={styles} />)}
+      {oldPhones.filter(([,phone]) => phone.trim()).map(([label,phone]) => <GeneralPhoneRow key={label} label={label} phone={phone} onCopy={onCopy} styles={styles} />)}
+      {entry.contacts.map((contact,index) => <GeneralPhoneRow key={contact.id || index} label={[contact.position,contact.name].filter(Boolean).join(' · ') || '기존 담당자'} phone={contact.phone} onCopy={onCopy} styles={styles} />)}
       {!hasGeneralRequest(g) ? <AppText variant="caption">등록된 설계의뢰 정보가 없습니다.</AppText> : null}
     </Stack>
   </Card>;
 }
 
-function CompanyCard({
+export function CompanyCard({
   entry,
   logo,
   onCopy,
@@ -252,8 +252,9 @@ function CompanyCard({
       <Stack gap="md">
         <CompanyHeading key={logo ?? entry.name} name={entry.name} logo={logo} />
         {fixed.map((row) => (
-          <PhoneRow
+          <LifeInsuranceDirectoryRow
             key={row.label}
+            variant="labeled"
             label={row.label}
             phone={row.phone}
             onCopy={onCopy}
@@ -261,23 +262,22 @@ function CompanyCard({
           />
         ))}
         {entry.visitInfo ? (
-          <Inline>
-            <AppText variant="label" style={styles.label}>
-              방문일
-            </AppText>
-            <AppText style={styles.value}>{entry.visitInfo}</AppText>
-          </Inline>
+          <LifeInsuranceDirectoryRow
+            variant="labeledText"
+            label="방문일"
+            text={entry.visitInfo}
+            styles={styles}
+          />
         ) : null}
         {entry.contacts.length ? (
           <View style={styles.contacts}>
             <Stack gap="sm">
               {entry.contacts.map((contact, index) => (
-                <PhoneRow
+                <LifeInsuranceDirectoryRow
                   key={contact.id || `${contact.name}-${index}`}
-                  label={
-                    [contact.position, contact.name].filter(Boolean).join(' · ') ||
-                    '담당자'
-                  }
+                  variant="contact"
+                  name={contact.name}
+                  position={contact.position}
                   phone={contact.phone}
                   onCopy={onCopy}
                   styles={styles}
@@ -293,7 +293,8 @@ function CompanyCard({
   );
 }
 
-function PhoneRow({
+/** 일반보험 카드 전용 — 기존 2열(항목명 | 값+버튼) 레이아웃 유지 */
+function GeneralPhoneRow({
   label,
   phone,
   onCopy,
@@ -330,6 +331,73 @@ function PhoneRow({
   );
 }
 
+type LifeInsuranceDirectoryRowProps = {
+  styles: ReturnType<typeof createStyles>;
+  onCopy?: (phone: string) => void;
+} & (
+  | { variant: 'labeled'; label: string; phone: string }
+  | { variant: 'contact'; name: string; position: string; phone: string }
+  | { variant: 'labeledText'; label: string; text: string }
+);
+
+/** 생명·손해보험 카드 전용: 이름·직책 | 전화번호 | 전화 | 복사 */
+function LifeInsuranceDirectoryRow(props: LifeInsuranceDirectoryRowProps) {
+  const { styles } = props;
+  const phone = props.variant === 'labeledText' ? '' : props.phone;
+  const formattedPhone = phone ? formatPhone(phone) : '—';
+  const telHref = phone ? buildTelHref(phone) : '';
+  const onCopy = props.onCopy;
+
+  return (
+    <View style={styles.directoryRow}>
+      <View style={styles.directoryLead}>
+        {props.variant === 'contact' ? (
+          <Stack gap="xs">
+            {props.name ? <AppText>{props.name}</AppText> : null}
+            {props.position ? (
+              <AppText variant="caption" color="textSecondary">
+                {props.position}
+              </AppText>
+            ) : !props.name ? (
+              <AppText color="textSecondary">담당자</AppText>
+            ) : null}
+          </Stack>
+        ) : (
+          <AppText color="textSecondary">{props.label}</AppText>
+        )}
+      </View>
+      {props.variant === 'labeledText' ? (
+        <AppText style={styles.directoryDetail}>{props.text}</AppText>
+      ) : (
+        <AppText style={styles.directoryPhone} numberOfLines={1}>
+          {formattedPhone}
+        </AppText>
+      )}
+      {props.variant === 'labeledText' ? (
+        <View style={styles.directoryActionsSlot} />
+      ) : phone && onCopy ? (
+        <Inline gap="xs" style={styles.directoryActionsSlot}>
+          <CustomerActionIcon
+            kind="tel"
+            accessibilityLabel={`${formattedPhone} 전화`}
+            onPress={() => openPhoneUrl(telHref)}
+          />
+          <CopyIconButton
+            accessibilityLabel={`${formattedPhone} 복사`}
+            onPress={() => onCopy(phone)}
+          />
+        </Inline>
+      ) : (
+        <View style={styles.directoryActionsSlot} />
+      )}
+    </View>
+  );
+}
+
+export function createInsuranceContactCardStyles(theme: AppTheme) {
+  return createStyles(theme);
+}
+
 function createStyles(theme: AppTheme) {
   return StyleSheet.create({
     root: { flex: 1 },
@@ -352,5 +420,37 @@ function createStyles(theme: AppTheme) {
     },
     actions: { flexShrink: 0 },
     contacts: { paddingTop: theme.spacing.sm },
+    directoryRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: theme.spacing.sm,
+      minHeight: 44,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: theme.colors.border,
+    },
+    directoryLead: {
+      flex: 1,
+      minWidth: 0,
+      justifyContent: 'center',
+    },
+    directoryPhone: {
+      width: 112,
+      flexShrink: 0,
+      fontWeight: '600',
+      textAlign: 'left',
+    },
+    directoryDetail: {
+      flex: 1,
+      minWidth: 112,
+      fontWeight: '600',
+    },
+    directoryActionsSlot: {
+      width: 92,
+      flexShrink: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      gap: theme.spacing.xs,
+    },
   });
 }
