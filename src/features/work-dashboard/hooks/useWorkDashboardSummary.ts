@@ -16,7 +16,7 @@ export function useWorkDashboardSummary(options: Options = {}) {
   const userId = user?.id ?? '';
 
   const query = useQuery({
-    queryKey: workDashboardQueryKeys.summary(userId),
+    queryKey: workDashboardQueryKeys.summary(user),
     queryFn: () => fetchWorkDashboardSummary(token),
     enabled: fetchEnabled && Boolean(token && userId),
   });
