@@ -1,5 +1,13 @@
 import { useCallback, useMemo, useState } from 'react';
-import { FlatList, Image, Linking, RefreshControl, StyleSheet, View } from 'react-native';
+import {
+  FlatList,
+  Image,
+  Linking,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { decodeGeneralRequest, hasGeneralRequest } from './generalRequestFields';
 import * as Clipboard from '../clipboard/copyFeedback';
 import { useQuery } from '@tanstack/react-query';
@@ -344,12 +352,12 @@ type LifeInsuranceDirectoryRowProps = {
   | { variant: 'labeledText'; label: string; text: string }
 );
 
-/** 생명·손해보험 카드 전용: 이름·직책 | 전화번호 | 전화 | 복사 */
-function LifeInsuranceDirectoryRow(props: LifeInsuranceDirectoryRowProps) {
+/** 생명·손해보험 카드 전용: [라벨/이름·직책] [전화·내용] [복사] 3열 */
+export function LifeInsuranceDirectoryRow(props: LifeInsuranceDirectoryRowProps) {
   const { styles } = props;
   const phone = props.variant === 'labeledText' ? '' : props.phone;
   const formattedPhone = phone ? formatPhone(phone) : '—';
-  const telHref = phone ? buildTelHref(phone) : '';
+  const telHref = phone ? buildTelHref(phone) : null;
   const onCopy = props.onCopy;
 
   return (
@@ -367,33 +375,35 @@ function LifeInsuranceDirectoryRow(props: LifeInsuranceDirectoryRowProps) {
             ) : null}
           </Stack>
         ) : (
-          <AppText color="textSecondary">{props.label}</AppText>
+          <AppText color="textSecondary" numberOfLines={1}>
+            {props.label}
+          </AppText>
         )}
       </View>
-      {props.variant === 'labeledText' ? (
-        <AppText style={styles.directoryDetail}>{props.text}</AppText>
-      ) : (
-        <AppText style={styles.directoryPhone} numberOfLines={1}>
-          {formattedPhone}
-        </AppText>
-      )}
-      {props.variant === 'labeledText' ? (
-        <View style={styles.directoryActionsSlot} />
-      ) : phone && onCopy ? (
-        <Inline gap="xs" style={styles.directoryActionsSlot}>
-          <CustomerActionIcon
-            kind="tel"
+      <View style={styles.directoryContentCol}>
+        {props.variant === 'labeledText' ? (
+          <AppText style={styles.directoryContent}>{props.text}</AppText>
+        ) : (
+          <Pressable
+            accessibilityRole="link"
             accessibilityLabel={`${formattedPhone} 전화`}
-            onPress={() => openPhoneUrl(telHref)}
-          />
+            disabled={!telHref}
+            onPress={() => {
+              if (telHref) openPhoneUrl(telHref);
+            }}
+          >
+            <AppText style={styles.directoryContent}>{formattedPhone}</AppText>
+          </Pressable>
+        )}
+      </View>
+      <View style={styles.directoryActionsSlot}>
+        {props.variant !== 'labeledText' && phone && onCopy ? (
           <CopyIconButton
             accessibilityLabel={`${formattedPhone} 복사`}
             onPress={() => onCopy(phone)}
           />
-        </Inline>
-      ) : (
-        <View style={styles.directoryActionsSlot} />
-      )}
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -433,28 +443,23 @@ function createStyles(theme: AppTheme) {
       borderBottomColor: theme.colors.border,
     },
     directoryLead: {
+      width: 80,
+      flexShrink: 0,
+      justifyContent: 'center',
+    },
+    directoryContentCol: {
       flex: 1,
       minWidth: 0,
       justifyContent: 'center',
     },
-    directoryPhone: {
-      width: 112,
-      flexShrink: 0,
-      fontWeight: '600',
-      textAlign: 'left',
-    },
-    directoryDetail: {
-      flex: 1,
-      minWidth: 112,
+    directoryContent: {
       fontWeight: '600',
     },
     directoryActionsSlot: {
-      width: 92,
+      width: theme.density.compact.controlVisualHeight,
       flexShrink: 0,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'flex-end',
-      gap: theme.spacing.xs,
+      alignItems: 'flex-end',
+      justifyContent: 'center',
     },
   });
 }
