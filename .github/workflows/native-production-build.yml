@@ -1,41 +1,58 @@
-name: Inspect staging compatibility
-on: workflow_dispatch
+name: ONE FC staging APK
+on:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  inspect:
+  apk:
     if: github.ref_name == 'release/mobile-card-staging-108'
     runs-on: ubuntu-latest
-    env:
-      APP_VARIANT: production
-      EXPO_PUBLIC_APP_ENV: production
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 20.19.0
-          cache: npm
       - run: npm ci
-      - name: Check finished candidates and service config names
+      - name: Find or build signed production APK
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          APP_VARIANT: production
+          EXPO_PUBLIC_APP_ENV: production
+          OTA_RUNTIME: '1.0.8'
         run: |
           set -euo pipefail
-          npx --yes eas-cli@16 build:list --status finished --limit 30 --non-interactive --json >/tmp/finished.json
-          node <<'NODE'
-          for(const b of require('/tmp/finished.json').filter(b=>b.appVersion==='1.0.8')){
-            const apk = b.artifacts?.applicationArchiveUrl || b.artifacts?.buildUrl || ''
-            console.log('Candidate', b.platform,b.id,b.appBuildVersion,b.buildProfile,b.channel,b.runtimeVersion,b.gitCommitHash?.slice(0,9),apk.endsWith('.apk'))
-          }
-          NODE
-          npx --yes eas-cli@16 env:list --environment production > /tmp/easconfig
-          for key in GOOGLE_SERVICES_JSON GOOGLE_SERVICES_INFO_PLIST; do
-            if grep -Fq "$key" /tmp/easconfig; then echo "Config $key present"; else echo "Config $key absent"; fi
-          done
-      - name: Check original APK manifest
-        run: |
-          curl -fLsS https://expo.dev/artifacts/eas/WdwIUyWNd1CfOqcFkhWGby2s706c7A_a7Veuf2U1u2k.apk -o /tmp/onefc.apk
-          printf '%s  %s\n' 4f0a95b84efe01e9d623c18633f3fb17f031dc46c14580bba4c713b1edd750ec /tmp/onefc.apk | sha256sum -c
+          git diff --exit-code cfb30eccc9acff19986b66e9effb23666594d554 HEAD -- . ':!.github/workflows/native-production-build.yml' ':!.github/workflows/ota.yml'
+          npx expo config --json > /tmp/onefc-apk-expo.json
+          node scripts/otaWorkflow.mjs assert-runtime /tmp/onefc-apk-expo.json
+          jq -e '.android.package == "com.onefc.app" and .android.versionCode == 18' /tmp/onefc-apk-expo.json
+          npx --yes eas-cli@16 build:list --platform android --app-version 1.0.8 --distribution internal --status finished --limit 25 --non-interactive --json > /tmp/existing.json
+          jq '[.[] | select(.runtimeVersion == "1.0.8" and .channel == "native-production-staging" and .gitCommitHash == env.GITHUB_SHA and ((.artifacts.applicationArchiveUrl // .artifacts.buildUrl // "") | test("\\.apk(\\?|$)")))] | .[0] // empty' /tmp/existing.json > /tmp/onefc-apk-result.json
+          if [[ ! -s /tmp/onefc-apk-result.json ]]; then
+            jq '.build["staging-sideload"] = {extends:"production",channel:"native-production-staging",distribution:"internal",environment:"production",android:{buildType:"apk",credentialsSource:"remote"}}' eas.json >/tmp/eas-apk.json
+            mv /tmp/eas-apk.json eas.json
+            npx --yes eas-cli@16 build --platform android --profile staging-sideload --non-interactive --wait --json > /tmp/onefc-apk-result.json
+          fi
+          result=$(jq -c 'if type=="array" then .[0] else . end' /tmp/onefc-apk-result.json)
+          id=$(jq -er '.id' <<<"$result")
+          echo "::notice title=EAS Android APK build::$id"
+          artifact=$(jq -er '.artifacts.applicationArchiveUrl // .artifacts.buildUrl' <<<"$result")
+          curl -fLsS "$artifact" -o /tmp/onefc-production.apk
           tools_bin=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
-          "$tools_bin/aapt" dump badging /tmp/onefc.apk | head -1
-          "$tools_bin/aapt" dump xmltree /tmp/onefc.apk AndroidManifest.xml | grep -Ei 'native-production|native-qa|expo-channel-name|runtime_version'
+          "$tools_bin/apksigner" verify --print-certs /tmp/onefc-production.apk > /tmp/apk-cert.txt
+          npx --yes eas-cli@16 build:view ff1c91b7-6e0a-410e-820d-3701d6d5cee5 --json > /tmp/reference-build.json
+          reference=$(jq -er '.artifacts.applicationArchiveUrl // .artifacts.buildUrl' /tmp/reference-build.json)
+          curl -fLsS "$reference" -o /tmp/onefc-production-reference.aab
+          LC_ALL=C keytool -printcert -jarfile /tmp/onefc-production-reference.aab > /tmp/aab-cert.txt
+          apk_cert=$(awk '/Signer #1 certificate SHA-256 digest:/ {print tolower($NF); exit}' /tmp/apk-cert.txt)
+          aab_cert=$(awk '/SHA256:/ {gsub(/:/,"",$2); print tolower($2); exit}' /tmp/aab-cert.txt)
+          [[ "$apk_cert" =~ ^[a-f0-9]{64}$ && "$apk_cert" == "$aab_cert" ]]
+          echo "::notice title=Android signing certificate::Matches existing Production AAB"
+          "$tools_bin/aapt" dump badging /tmp/onefc-production.apk | grep -F "package: name='com.onefc.app' versionCode='18' versionName='1.0.8'"
+          "$tools_bin/aapt" dump xmltree /tmp/onefc-production.apk AndroidManifest.xml > /tmp/onefc-manifest.txt
+          grep -A2 'expo-channel-name' /tmp/onefc-manifest.txt | grep -F native-production-staging
+          sha=$(sha256sum /tmp/onefc-production.apk | cut -d' ' -f1)
+          echo "::notice title=Verified staging APK::$artifact"
+          echo "::notice title=Staging APK SHA256::$sha"
