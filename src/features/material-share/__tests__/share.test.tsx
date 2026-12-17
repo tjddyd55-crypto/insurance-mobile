@@ -160,3 +160,35 @@ test('사진 두 장 선택 후 중복 저장 차단, 업로드 실패 시 입�
     request.mock.calls.filter(([path, o]) => path === '/api/material-shares' && o?.method === 'POST'),
   ).toHaveLength(1);
 });
+
+test('더보기에서 비활성화한 자료는 새 목록에서 공유를 막고 주소를 보존한다', async () => {
+  let active = true;
+  request.mockImplementation(async (path, opts) => {
+    if (path === '/api/material-shares/7' && opts?.method === 'PATCH') {
+      active = JSON.parse(String(opts.body)).isActive;
+      return { ...item, isActive: active };
+    }
+    return { ...lib, items: [{ ...item, isActive: active }] };
+  });
+  const ui = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <DesignSystemProvider>
+        <LibraryScreen token="test" scope="u1" />
+      </DesignSystemProvider>
+    </QueryClientProvider>,
+  );
+  await ui.findByText(item.title);
+  fireEvent.press(ui.getByLabelText('더보기'));
+  fireEvent.press(await ui.findByText('비활성화'));
+  await ui.findByText(/비활성 · 다운로드/);
+  expect(ui.getByText('공유하기')).toBeDisabled();
+  expect(ui.getByText('주소 복사')).toBeDisabled();
+  expect(request).toHaveBeenCalledWith(
+    '/api/material-shares/7',
+    expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ isActive: false }) }),
+  );
+  fireEvent.press(ui.getByLabelText('더보기'));
+  fireEvent.press(await ui.findByText('활성화'));
+  await ui.findByText(/^활성 · 다운로드/);
+  expect(ui.getByText('공유하기')).toBeEnabled();
+});

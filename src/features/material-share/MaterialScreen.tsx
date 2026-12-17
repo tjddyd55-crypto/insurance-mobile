@@ -226,13 +226,7 @@ export function LibraryScreen({ token, scope }: { token: string; scope: string }
           }}
         />
         {more && (
-          <ModalShell
-            open
-            presentation="dialog"
-            title="자료 관리"
-            onRequestClose={() => setMore(null)}
-            closeOnBackdrop
-          >
+          <ModalShell open title="자료 관리" onRequestClose={() => setMore(null)}>
             <View style={{ gap: 8 }}>
               <AppText numberOfLines={2}>{more.title}</AppText>
               <Button
