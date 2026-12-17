@@ -4,7 +4,7 @@ permissions:
   contents: read
 jobs:
   check:
-    if: github.ref_name == 'release/mobile-card-staging-108'
+    if: github.ref_name == 'verify/card-ux-108'
     runs-on: ubuntu-latest
     steps:
       - name: Read public Expo manifests
@@ -15,7 +15,7 @@ jobs:
           done
           python3 - <<'PY'
           import re
-          for platform,expected in [('android','01a28375-fb76-7470-a81f-9ceba50147b3'),('ios','01a28376-9163-702c-aa32-e28f4b96090b')]:
+          for platform,expected in [('android','01a283a5-cd81-7895-87d0-089c276cb615'),('ios','01a283a6-84e8-7375-a805-3b2985914dbd')]:
               content=open('/tmp/'+platform,'rb').read().decode('utf8','replace')
               ids=re.findall(r'"id"\s*:\s*"([0-9a-f-]{36})"',content)
               print('Manifest',platform,ids[:1])
