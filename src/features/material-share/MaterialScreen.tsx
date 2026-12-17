@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, FlatList, Image, Linking, Share, View } from 'react-native';
+import { Alert, AppState, FlatList, Linking, Share, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../auth/AuthProvider';
-import { resolveApiUrl } from '../../api/client';
+import { CoverThumb } from './CoverThumb';
 import { AppHeader } from '../../components/AppHeader';
 import { AppText, Button, Card, ModalShell, Screen } from '../../design-system';
 import { setStringAsync } from '../clipboard/copyFeedback';
@@ -162,29 +162,20 @@ export function LibraryScreen({ token, scope }: { token: string; scope: string }
             !error && !isFetching ? <AppText align="center">등록한 자료가 없습니다.</AppText> : null
           }
           renderItem={({ item }) => {
-            const thumb = item.effectiveThumb;
-            const url = thumb.url;
             const available = item.isActive && !!item.fileCount && data?.featureEnabled;
             return (
               <Card variant="outlined" style={{ gap: 10 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  {url?.startsWith('/api/material-shares/' + item.id + '/') ? (
-                    <Image
-                      key={url}
-                      accessibilityLabel={item.title + ' 썸네일'}
-                      style={{ width: 70, height: 86, borderRadius: 6 }}
-                      resizeMode="cover"
-                      source={{ uri: resolveApiUrl(url), headers: { Authorization: 'Bearer ' + token } }}
-                    />
-                  ) : (
-                    <AppText variant="caption" color="textSecondary">
-                      {thumb.status === 'generating'
-                        ? '생성 중'
-                        : thumb.status === 'failed'
-                          ? '생성 실패'
-                          : '자료'}
-                    </AppText>
-                  )}
+                  <CoverThumb
+                    key={JSON.stringify([
+                      item.id,
+                      item.effectiveThumb.url,
+                      item.effectiveThumb.fileId,
+                      item.updatedAt,
+                    ])}
+                    token={token}
+                    item={item}
+                  />
                   <View style={{ flex: 1, gap: 4 }}>
                     <AppText color={item.isActive ? 'success' : 'textSecondary'} variant="badge">
                       {item.isActive ? '활성' : '비활성'} ·{' '}

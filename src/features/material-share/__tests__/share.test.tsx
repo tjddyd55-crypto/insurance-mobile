@@ -192,3 +192,12 @@ test('더보기에서 비활성화한 자료는 새 목록에서 공유를 막�
   await ui.findByText(/^활성 · 다운로드/);
   expect(ui.getByText('공유하기')).toBeEnabled();
 });
+
+test('대표 이미지 버전 보존, 자료 ID 검증, 외부 호스트로 인증 전달 방지',()=>{
+ const {coverUrl}=jest.requireActual<typeof import('../CoverThumb')>('../CoverThumb');
+ const path='/api/material-shares/12/cover-thumb.jpg';
+ expect(coverUrl('12',path+'?v=123')).toBe('https://test.invalid'+path+'?v=123');
+ expect(coverUrl('12','https://other.invalid'+path+'?v=124')).toBe('https://test.invalid'+path+'?v=124');
+ expect(()=>coverUrl('13',path)).toThrow();
+ expect(()=>coverUrl('12','https://other.invalid/image.jpg')).toThrow();
+});

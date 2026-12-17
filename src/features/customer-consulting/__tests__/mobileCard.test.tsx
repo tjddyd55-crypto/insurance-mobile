@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { Share } from 'react-native';
 import { apiRequest } from '../../../api/client';
 import { DesignSystemProvider } from '../../../design-system';
@@ -15,7 +15,9 @@ jest.mock('../../../api/client', () => ({
 jest.mock('../../../auth/AuthProvider', () => ({
   useAuth: () => ({ token: 'test', user: { id: '7', role: 'USER' } }),
 }));
-jest.mock('expo-router', () => ({ useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]) }));
+jest.mock('expo-router', () => ({
+  useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]),
+}));
 jest.mock('../../../components/AppHeader', () => ({ AppHeader: () => null }));
 jest.mock('../../clipboard/copyFeedback', () => ({ setStringAsync: jest.fn() }));
 const owner: Owner = {
@@ -69,3 +71,37 @@ test('수정한 항목만 전송하고 PC 변경 충돌 시 저장을 중단', a
   await expect(updateCard('test', owner, { is_published: true })).rejects.toThrow(/변경/);
   expect(request).toHaveBeenCalledTimes(3);
 });
+
+jest.mock('react-native-webview', () => ({ WebView: 'PublicWebView' }));
+
+test.each(['classic', 'brand', 'premium'])(
+  '%s 디자인만 변경하고 저장 후 공개 화면 복귀',
+  async (theme) => {
+    const prior = { ...owner, profilePhotoUrl: 'https://demo.invalid/avatar.jpg' };
+    const next = { ...prior, profile: { ...prior.profile, profile_theme: theme, updated_at: 'two' } };
+    request
+      .mockResolvedValueOnce(prior)
+      .mockResolvedValueOnce(prior)
+      .mockResolvedValueOnce({ profile: next.profile })
+      .mockResolvedValue(next);
+    const ui = render(
+      <DesignSystemProvider>
+        <MobileCardScreen />
+      </DesignSystemProvider>,
+    );
+    fireEvent.press(await ui.findByText('명함 편집'));
+    const label = String(['classic', 'brand', 'premium'].indexOf(theme) + 1) + '안';
+    fireEvent.press(await ui.findByText(label));
+    expect(ui.getByLabelText(label + ' 디자인 예시')).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(ui.getByText('저장'));
+    });
+    await waitFor(() => expect(ui.queryByText('명함 디자인')).toBeNull());
+    expect(request).toHaveBeenNthCalledWith(3, '/api/me/public-profile', {
+      token: 'test',
+      method: 'PATCH',
+      body: JSON.stringify({ profile_theme: theme }),
+    });
+    expect(ui.getByText('공개 명함 보기')).toBeTruthy();
+  },
+);

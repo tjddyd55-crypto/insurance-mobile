@@ -101,6 +101,8 @@ describe('HomeScreen work dashboard landing', () => {
     });
     const ui = renderHome();
     expect(await ui.findByText('오늘의 보험 업무')).toBeTruthy();
+    expect(ui.queryByText(/안녕하세요/)).toBeNull();
+    expect(ui.queryByText('업무')).toBeNull();
     expect(ui.queryByLabelText('업무 대시보드 열기')).toBeNull();
     expect(workDashboardApi.fetchWorkDashboardSummary).toHaveBeenCalled();
   });
