@@ -1,4 +1,4 @@
-name: Manual OTA
+name: Mobile card staging OTA
 
 # push 로 실행하지 않는다. Actions 탭의 workflow_dispatch 만 허용한다.
 # github.ref_name 이 release/ 로 시작하지 않으면 첫 단계에서 즉시 실패한다.
@@ -60,7 +60,7 @@ jobs:
         run: |
           npx expo config --json > /tmp/expo-config.json
           node scripts/otaWorkflow.mjs assert-runtime /tmp/expo-config.json
-      - name: Publish production OTA
+      - name: Publish staging OTA
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           OTA_PLATFORM: ${{ inputs.platform }}
@@ -82,16 +82,47 @@ jobs:
               exit 1
               ;;
           esac
+          # Only provision the documented staging channel if it does not exist.
+          if ! npx --yes eas-cli@16 channel:view native-production-staging --non-interactive --json >/dev/null 2>/tmp/staging-status; then
+            grep -Fq 'Could not find channel with the name native-production-staging' /tmp/staging-status
+            npx --yes eas-cli@16 channel:create native-production-staging --non-interactive
+          fi
+          for channel in native-production native-production-staging; do
+            npx --yes eas-cli@16 channel:view "$channel" --non-interactive --json > "/tmp/$channel.json"
+          done
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          function branches(name) {
+            const data = require('/tmp/' + name + '.json');
+            const page = data.currentPage ?? data;
+            const channel = Array.isArray(page) ? page[0] : page;
+            assert.equal(channel.name, name);
+            const mapping = typeof channel.branchMapping === "string" ? JSON.parse(channel.branchMapping) : channel.branchMapping;
+            assert.ok(mapping.data.length > 0);
+            return mapping.data.map(m => m.branchId);
+          }
+          const prod = branches('native-production');
+          const stage = branches('native-production-staging');
+          assert.equal(stage.length, 1);
+          assert.ok(stage[0] && !prod.includes(stage[0]));
+          NODE
           platforms=("$OTA_PLATFORM")
           if [[ "$OTA_PLATFORM" == "all" ]]; then
             platforms=(android ios)
           fi
           for platform in "${platforms[@]}"; do
             npx --yes eas-cli@16 update \
-              --channel native-production \
+              --channel native-production-staging \
               --environment production \
               --platform "$platform" \
               --message "$OTA_MESSAGE" \
               --non-interactive | tee "/tmp/eas-update-$platform.txt"
             OTA_PLATFORM="$platform" node scripts/otaWorkflow.mjs group-id "/tmp/eas-update-$platform.txt"
           done
+
+      - name: Check staging binary availability
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npx --yes eas-cli@16 build:list --build-profile production-staging --limit 10 --non-interactive --json > /tmp/builds.json
+          node -e "console.log('Staging binaries',require('/tmp/builds.json').map(b=>[b.platform,b.appVersion,b.status]))"
