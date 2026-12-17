@@ -1,38 +1,23 @@
-name: Inspect staging compatibility
+name: Verify published app manifests
 on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  inspect:
+  check:
     if: github.ref_name == 'release/mobile-card-staging-108'
     runs-on: ubuntu-latest
-    env:
-      APP_VARIANT: production
-      EXPO_PUBLIC_APP_ENV: production
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20.19.0
-          cache: npm
-      - run: npm ci
-      - name: Check finished candidates and service config names
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      - name: Read public Expo manifests
         run: |
           set -euo pipefail
-          set -euo pipefail
-          npx --yes eas-cli@16 env:list --environment production --format long > /tmp/config
-          node <<'NODE'
-          const data = require('fs').readFileSync('/tmp/config','utf8')
-          for(const key of ['GOOGLE_SERVICES_JSON','GOOGLE_SERVICES_INFO_PLIST']) {
-            const block=data.split(/———/).find(b=>b.includes(key))||''
-            console.log('Config',key,block.match(/visibility[^\n]*?\b(secret|sensitive|plain text)\b/i)?.[1]??'unknown',/type[^\n]*?file/i.test(block)?'file':'unknown')
-          }
-          NODE
-          npx --yes eas-cli@16 device:list --apple-team-id HVK2UWPBY9 --non-interactive --json > /tmp/device-count.json
-          node <<'NODE'
-          const data=require('/tmp/device-count.json')
-          const devices=Array.isArray(data)?data:data.currentPage
-          console.log('Registered device count', Array.isArray(devices)?devices.length:'unknown')
-          NODE
+          for platform in android ios; do
+            curl -fsS --retry 2 -H "expo-platform: $platform" -H 'expo-runtime-version: 1.0.8' -H 'expo-channel-name: native-production' -H 'expo-protocol-version: 1' -H 'accept: multipart/mixed,application/expo+json,application/json' https://u.expo.dev/5e46e0bc-2885-4455-88ce-9ca1623df305 -o "/tmp/$platform"
+          done
+          python3 - <<'PY'
+          import re
+          for platform,expected in [('android','01a28375-fb76-7470-a81f-9ceba50147b3'),('ios','01a28376-9163-702c-aa32-e28f4b96090b')]:
+              content=open('/tmp/'+platform,'rb').read().decode('utf8','replace')
+              ids=re.findall(r'"id"\s*:\s*"([0-9a-f-]{36})"',content)
+              print('Manifest',platform,ids[:1])
+              assert ids and ids[0]==expected and re.search(r'"runtimeVersion"\s*:\s*"1\.0\.8"',content)
+          PY
