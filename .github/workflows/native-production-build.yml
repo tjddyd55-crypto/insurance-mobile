@@ -22,7 +22,7 @@ jobs:
         run: |
           set -euo pipefail
           set -euo pipefail
-          npx --yes eas-cli@16 env:list production --format long --non-interactive > /tmp/config
+          npx --yes eas-cli@16 env:list --environment production --format long > /tmp/config
           node <<'NODE'
           const data = require('fs').readFileSync('/tmp/config','utf8')
           for(const key of ['GOOGLE_SERVICES_JSON','GOOGLE_SERVICES_INFO_PLIST']) {
