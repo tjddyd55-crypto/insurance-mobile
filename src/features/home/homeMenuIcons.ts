@@ -16,6 +16,7 @@ const MENU_ICON_BY_ID: Partial<Record<string, HomeMenuIconName>> = {
   'claim-requests': { ios: 'doc.text.fill', android: 'description' },
   'personal-binder': { ios: 'book.closed.fill', android: 'menu_book' },
   'coverage-simulation': { ios: 'chart.bar.fill', android: 'bar_chart' },
+  'mobile-card': { ios: 'person.crop.rectangle.fill', android: 'badge' },
   'insurer-newsletters': { ios: 'newspaper.fill', android: 'newspaper' },
   'material-shares': { ios: 'square.and.arrow.up.fill', android: 'share' },
   'adjuster-news': { ios: 'newspaper.fill', android: 'newspaper' },
