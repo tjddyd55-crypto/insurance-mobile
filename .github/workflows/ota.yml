@@ -82,7 +82,11 @@ jobs:
               exit 1
               ;;
           esac
-          # Do not create channels, retarget existing clients, or publish on a shared branch.
+          # Only provision the documented staging channel if it does not exist.
+          if ! npx --yes eas-cli@16 channel:view native-production-staging --non-interactive --json >/dev/null 2>/tmp/staging-status; then
+            grep -Fq 'Could not find channel with the name native-production-staging' /tmp/staging-status
+            npx --yes eas-cli@16 channel:create native-production-staging --non-interactive
+          fi
           for channel in native-production native-production-staging; do
             npx --yes eas-cli@16 channel:view "$channel" --non-interactive --json > "/tmp/$channel.json"
           done
@@ -90,9 +94,10 @@ jobs:
           const assert = require('node:assert/strict');
           function branches(name) {
             const data = require('/tmp/' + name + '.json');
-            const channel = data.currentPage ?? data;
+            const page = data.currentPage ?? data;
+            const channel = Array.isArray(page) ? page[0] : page;
             assert.equal(channel.name, name);
-            const mapping = JSON.parse(channel.branchMapping);
+            const mapping = typeof channel.branchMapping === "string" ? JSON.parse(channel.branchMapping) : channel.branchMapping;
             assert.ok(mapping.data.length > 0);
             return mapping.data.map(m => m.branchId);
           }
@@ -114,3 +119,10 @@ jobs:
               --non-interactive | tee "/tmp/eas-update-$platform.txt"
             OTA_PLATFORM="$platform" node scripts/otaWorkflow.mjs group-id "/tmp/eas-update-$platform.txt"
           done
+
+      - name: Check staging binary availability
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npx --yes eas-cli@16 build:list --build-profile production-staging --limit 10 --non-interactive --json > /tmp/builds.json
+          node -e "console.log('Staging binaries',require('/tmp/builds.json').map(b=>[b.platform,b.appVersion,b.status]))"
