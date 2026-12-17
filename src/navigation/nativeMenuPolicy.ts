@@ -78,8 +78,8 @@ function reorganizeUserSections(sections: NativeMenuSection[]): NativeMenuSectio
       result.push({ ...section, children: section.children.filter(c => c.id !== 'claim-requests' && c.id !== 'premium-payments') })
     } else if (section === convenience) {
       result.push({ ...section, children: [
-        ...section.children.filter(c => c.id !== 'education-schedule' && c.id !== 'sms-settings').map(c => c.id === 'account-credentials' ? { ...c, label: '보험사 계정관리' } : c),
-        ...present([payment]),
+        ...section.children.filter(c => c.id !== 'education-schedule' && c.id !== 'sms-settings' && c.id !== 'material-shares').map(c => c.id === 'account-credentials' ? { ...c, label: '보험사 계정관리' } : c),
+        ...present([payment, child('convenience', 'material-shares')]),
       ] })
     } else {
       result.push(section)

@@ -345,6 +345,14 @@ export const USER_APP_MENU: NativeMenuSection[] = [
         nativePath: '/insurance/insurer-sites',
         mode: 'NATIVE',
       }),
+      link({
+        id: 'material-shares',
+        label: '자료 공유',
+        legacyWebPath: '/material-shares',
+        nativePath: '/material-shares',
+        roles: ['USER'],
+        mode: 'NATIVE',
+      }),
     ],
   },
   {
