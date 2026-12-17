@@ -143,9 +143,11 @@ export function WorkDashboardView({
             {summary?.greetingDateLabel ?? '—'}
           </AppText>
           <AppText variant="title">오늘의 보험 업무</AppText>
-          <AppText variant="body">
-            안녕하세요, {displayName}님. 오늘 처리할 업무를 확인하세요.
-          </AppText>
+          {layout !== 'embedded' && (
+            <AppText variant="body">
+              안녕하세요, {displayName}님. 오늘 처리할 업무를 확인하세요.
+            </AppText>
+          )}
         </Stack>
 
         {error ? (

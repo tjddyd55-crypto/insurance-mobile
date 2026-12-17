@@ -23,11 +23,13 @@ export const switches = {
   allow_consultation: '상담 신청 허용',
   is_published: '명함 공개',
 } as const;
+export const themes = ['classic', 'brand', 'premium'] as const;
+export type Theme = (typeof themes)[number];
 export type Changes = Partial<
-  Record<keyof typeof fields, string> & Record<keyof typeof switches, boolean>
+  { profile_theme: Theme } & Record<keyof typeof fields, string> & Record<keyof typeof switches, boolean>
 >;
 export type Owner = {
-  profile: Changes & { public_slug: string; updated_at: string };
+  profile: Changes & { created_at?: string; public_slug: string; updated_at: string };
   user: { displayName: string };
   profilePhotoUrl: string | null;
   businessCardFrontUrl: string | null;

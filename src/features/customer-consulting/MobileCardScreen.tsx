@@ -15,6 +15,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import { AppHeader } from '../../components/AppHeader';
 import { AppText, Button, Card, ModalShell, Screen, TextField } from '../../design-system';
 import { setStringAsync } from '../clipboard/copyFeedback';
+import { PublicCard, ThemePicker } from './CardPreview';
 import { resolveApiUrl } from '../../api/client';
 import {
   cardLink,
@@ -101,81 +102,117 @@ function MyCard({ token }: { token: string }) {
     }
   }
   const p = owner?.profile;
+  const link = owner && cardLink(owner);
   return (
     <>
       <AppHeader title="모바일 명함" />
       <Screen padded={false}>
-        <ScrollView
-          refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} />}
-          contentContainerStyle={{ padding: 16, gap: 14 }}
-        >
-          {error ? (
+        {error ? (
+          <View style={{ padding: 16 }}>
+            <AppText color="danger">{error}</AppText>
+            <Button label="다시 시도" onPress={refresh} />
+          </View>
+        ) : owner && p ? (
+          link ? (
             <>
-              <AppText color="danger">{error}</AppText>
-              <Button label="다시 시도" onPress={refresh} />
-            </>
-          ) : owner && p ? (
-            <>
-              <Card variant="outlined" style={{ gap: 12 }}>
-                <AppText color={p.is_published ? 'success' : 'textSecondary'} variant="badge">
-                  {p.is_published ? '공개 중' : '비공개'}
+              <View
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  padding: 8,
+                }}
+              >
+                <AppText variant="badge" color="success">
+                  공개 중
                 </AppText>
-                <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-                  {owner.profilePhotoUrl && (
-                    <Image
-                      source={{ uri: resolveApiUrl(owner.profilePhotoUrl) }}
-                      style={{ width: 74, height: 74, borderRadius: 37 }}
-                    />
-                  )}
-                  <View style={{ flex: 1, gap: 4 }}>
-                    {p.hero_display_eyebrow_visible !== false && !!p.hero_display_eyebrow && (
-                      <AppText variant="caption">{p.hero_display_eyebrow}</AppText>
-                    )}
-                    <AppText variant="title">
-                      {(p.hero_display_title_visible !== false && p.hero_display_title) ||
-                        owner.user.displayName}
-                    </AppText>
-                    {p.hero_display_subtitle_visible !== false && !!p.hero_display_subtitle && (
-                      <AppText color="textSecondary">{p.hero_display_subtitle}</AppText>
-                    )}
-                  </View>
-                </View>
-                {!!p.headline && <AppText variant="bodyStrong">{p.headline}</AppText>}
-                {!!p.bio && <AppText>{p.bio}</AppText>}
-                {owner.businessCardFrontUrl && (
-                  <Image
-                    accessibilityLabel="명함 앞면"
-                    resizeMode="contain"
-                    source={{ uri: resolveApiUrl(owner.businessCardFrontUrl) }}
-                    style={{ width: '100%', aspectRatio: 1.75 }}
-                  />
-                )}
                 <Button label="명함 편집" onPress={() => setEditing(owner)} disabled={busy} />
-              </Card>
-              {cardLink(owner) ? (
-                <>
-                  <AppText variant="caption" color="textSecondary">
-                    {cardLink(owner)}
-                  </AppText>
-                  <Button
-                    label="공유하기"
-                    variant="primary"
-                    disabled={busy}
-                    onPress={() => send('share')}
-                  />
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                    <Button label="주소 복사" disabled={busy} onPress={() => send('copy')} />
-                    <Button label="공개 명함 보기" disabled={busy} onPress={() => send('preview')} />
-                  </View>
-                </>
-              ) : (
-                <AppText color="textSecondary">모바일 명함을 공개한 후 공유할 수 있습니다.</AppText>
-              )}
+              </View>
+              <PublicCard
+                key={JSON.stringify([link, p.updated_at, p.profile_theme])}
+                url={link}
+                share={() => {
+                  if (!busy) void send('share');
+                }}
+              />
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, padding: 8 }}>
+                <Button size="sm" label="주소 복사" disabled={busy} onPress={() => send('copy')} />
+                <Button
+                  size="sm"
+                  label="공개 명함 보기"
+                  disabled={busy}
+                  onPress={() => send('preview')}
+                />
+                <Button
+                  size="sm"
+                  variant="primary"
+                  label="공유하기"
+                  disabled={busy}
+                  onPress={() => send('share')}
+                />
+              </View>
             </>
           ) : (
-            <AppText>명함을 불러오는 중입니다.</AppText>
-          )}
-        </ScrollView>
+            <ScrollView
+              refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} />}
+              contentContainerStyle={{ padding: 16, gap: 14 }}
+            >
+              {p.created_at &&
+              p.created_at === p.updated_at &&
+              !owner.profilePhotoUrl &&
+              !owner.businessCardFrontUrl &&
+              !p.headline &&
+              !p.bio ? (
+                <>
+                  <AppText>고객에게 보여줄 모바일 명함을 만들어 보세요.</AppText>
+                  <Button label="명함 만들기" onPress={() => setEditing(owner)} />
+                </>
+              ) : (
+                <>
+                  <Button label="명함 편집" onPress={() => setEditing(owner)} disabled={busy} />
+                  <Card variant="outlined" style={{ gap: 12 }}>
+                    <AppText color={p.is_published ? 'success' : 'textSecondary'} variant="badge">
+                      {p.is_published ? '공개 중' : '비공개'}
+                    </AppText>
+                    <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+                      {owner.profilePhotoUrl && (
+                        <Image
+                          source={{ uri: resolveApiUrl(owner.profilePhotoUrl) }}
+                          style={{ width: 74, height: 74, borderRadius: 37 }}
+                        />
+                      )}
+                      <View style={{ flex: 1, gap: 4 }}>
+                        {p.hero_display_eyebrow_visible !== false && !!p.hero_display_eyebrow && (
+                          <AppText variant="caption">{p.hero_display_eyebrow}</AppText>
+                        )}
+                        <AppText variant="title">
+                          {(p.hero_display_title_visible !== false && p.hero_display_title) ||
+                            owner.user.displayName}
+                        </AppText>
+                        {p.hero_display_subtitle_visible !== false && !!p.hero_display_subtitle && (
+                          <AppText color="textSecondary">{p.hero_display_subtitle}</AppText>
+                        )}
+                      </View>
+                    </View>
+                    {!!p.headline && <AppText variant="bodyStrong">{p.headline}</AppText>}
+                    {!!p.bio && <AppText>{p.bio}</AppText>}
+                    {owner.businessCardFrontUrl && (
+                      <Image
+                        accessibilityLabel="명함 앞면"
+                        resizeMode="contain"
+                        source={{ uri: resolveApiUrl(owner.businessCardFrontUrl) }}
+                        style={{ width: '100%', aspectRatio: 1.75 }}
+                      />
+                    )}
+                  </Card>
+                  <AppText color="textSecondary">모바일 명함을 공개한 후 공유할 수 있습니다.</AppText>
+                </>
+              )}
+            </ScrollView>
+          )
+        ) : (
+          <AppText>명함을 불러오는 중입니다.</AppText>
+        )}
         {editing && (
           <CardEditor
             token={token}
@@ -253,6 +290,11 @@ function CardEditor({ token, owner, close }: { token: string; owner: Owner; clos
       }
     >
       <View style={{ gap: 12 }}>
+        <ThemePicker
+          value={p.profile_theme ?? 'classic'}
+          busy={busy}
+          select={(profile_theme) => setChanges((prev) => ({ ...prev, profile_theme }))}
+        />
         {(Object.keys(fields) as (keyof typeof fields)[]).map((k) => (
           <TextField
             key={k}

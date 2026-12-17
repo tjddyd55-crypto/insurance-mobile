@@ -58,7 +58,7 @@ export function HomeScreen() {
             ) : undefined
           }
         >
-          <Card variant="elevated" style={styles.hero}>
+          {!embedWorkDashboard && <Card variant="elevated" style={styles.hero}>
             <Stack gap="sm">
               <Inline justify="space-between" align="flex-start">
                 <View style={styles.heroCopy}>
@@ -73,7 +73,7 @@ export function HomeScreen() {
                   : `${gaName || user?.gaCode || 'ONE FC'} · ${user?.role || 'USER'}`}
               </AppText>
             </Stack>
-          </Card>
+          </Card>}
 
           {embedWorkDashboard ? (
             <WorkDashboardView
@@ -104,7 +104,7 @@ export function HomeScreen() {
             </Card>
           ) : null}
 
-          {menu.map((section) => (
+          {!embedWorkDashboard && menu.map((section) => (
             <Stack key={section.id} gap="xs">
               <AppText variant="heading">{section.label}</AppText>
               <View style={styles.grid}>
@@ -153,7 +153,7 @@ export function HomeScreen() {
             </Stack>
           ))}
 
-          {env.isDevApp ? (
+          {!embedWorkDashboard && env.isDevApp ? (
             <Pressable onPress={() => router.push('/design-system')} style={styles.designLink}>
               <AppText variant="caption" color="info">디자인 시스템 갤러리 열기</AppText>
             </Pressable>
