@@ -1,4 +1,4 @@
-name: Manual OTA
+name: Mobile card staging OTA
 
 # push 로 실행하지 않는다. Actions 탭의 workflow_dispatch 만 허용한다.
 # github.ref_name 이 release/ 로 시작하지 않으면 첫 단계에서 즉시 실패한다.
@@ -60,7 +60,7 @@ jobs:
         run: |
           npx expo config --json > /tmp/expo-config.json
           node scripts/otaWorkflow.mjs assert-runtime /tmp/expo-config.json
-      - name: Publish production OTA
+      - name: Publish staging OTA
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           OTA_PLATFORM: ${{ inputs.platform }}
@@ -82,13 +82,32 @@ jobs:
               exit 1
               ;;
           esac
+          # Do not create channels, retarget existing clients, or publish on a shared branch.
+          for channel in native-production native-production-staging; do
+            npx --yes eas-cli@16 channel:view "$channel" --non-interactive --json > "/tmp/$channel.json"
+          done
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          function branches(name) {
+            const data = require('/tmp/' + name + '.json');
+            const channel = data.currentPage ?? data;
+            assert.equal(channel.name, name);
+            const mapping = JSON.parse(channel.branchMapping);
+            assert.ok(mapping.data.length > 0);
+            return mapping.data.map(m => m.branchId);
+          }
+          const prod = branches('native-production');
+          const stage = branches('native-production-staging');
+          assert.equal(stage.length, 1);
+          assert.ok(stage[0] && !prod.includes(stage[0]));
+          NODE
           platforms=("$OTA_PLATFORM")
           if [[ "$OTA_PLATFORM" == "all" ]]; then
             platforms=(android ios)
           fi
           for platform in "${platforms[@]}"; do
             npx --yes eas-cli@16 update \
-              --channel native-production \
+              --channel native-production-staging \
               --environment production \
               --platform "$platform" \
               --message "$OTA_MESSAGE" \
