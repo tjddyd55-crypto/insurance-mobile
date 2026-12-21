@@ -50,6 +50,7 @@ type ClaimDetailModalProps = {
   bundleKind: "pdf" | "zip" | null;
   onShareBundle: (kind: "pdf" | "zip") => void;
   onOpenCustomer: (customerId: number) => void;
+  openingClaim?: boolean;
   onOpenClaim?: (detail: ClaimDetail) => void;
   actionError: string;
   actionNotice: string;
@@ -76,6 +77,7 @@ export function ClaimDetailModal({
   bundleKind,
   onShareBundle,
   onOpenCustomer,
+  openingClaim = false,
   onOpenClaim,
   actionError,
   actionNotice,
@@ -95,7 +97,7 @@ export function ClaimDetailModal({
   return (
     <ModalShell
       open={open}
-      title="청구 상세"
+      title="고객 청구 요청"
       subtitle={detail ? `청구번호 #${detail.id}` : undefined}
       busy={saving}
       dialogBodyPadding={theme.spacing.md}
@@ -143,9 +145,6 @@ export function ClaimDetailModal({
                     <Badge label={status.label} tone={status.tone} />
                   ) : null}
                 </Inline>
-                {onOpenClaim && detail.customerId > 0 ? (
-                  <Button label="청구하기" size="sm" variant="primary" onPress={() => onOpenClaim(detail)} />
-                ) : null}
                 <Button
                   label="고객 상세 보기"
                   size="sm"
@@ -210,6 +209,11 @@ export function ClaimDetailModal({
               </Stack>
             </Card>
           </DetailSection>
+
+          {onOpenClaim && detail.customerId > 0 ? (
+            <Button label="보험금 청구하기" loading={openingClaim} disabled={openingClaim}
+              variant="primary" onPress={() => onOpenClaim(detail)} />
+          ) : null}
 
           <DetailSection title={statusSectionTitle}>
             <Card variant="outlined" padding="md" style={styles.fullWidth}>
