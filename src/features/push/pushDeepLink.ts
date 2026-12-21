@@ -66,7 +66,7 @@ function resolveRouteFromPath(route: string): NativePushRoute | null {
   const match = trimmed.match(/^\/customers\/(\d+)(?:\/claim-requests)?/i);
   const fromRoute = match?.[1] ? positiveId(match[1]) : null;
   if (fromRoute && /claim-requests/i.test(trimmed)) {
-    const claimMatch = trimmed.match(/claimId=(\d+)/i);
+    const claimMatch = trimmed.match(/[?&](?:claimId|claimRequestId)=(\d+)(?:&|$)/i);
     const fromClaim = claimMatch?.[1] ? positiveId(claimMatch[1]) : null;
     return {
       pathname: '/customers/[customerId]/claim-requests',
@@ -91,6 +91,12 @@ export function resolvePushDeepLink(data: PushPayloadData | null | undefined): N
 
   if (data.route) {
     const fromRoute = resolveRouteFromPath(data.route);
+    if (fromRoute && fromRoute.pathname === '/customers/[customerId]/claim-requests' && !fromRoute.params.claimId) {
+      const requestId = positiveId(data.claimId);
+      if (requestId && (!data.customerId || positiveId(data.customerId) === fromRoute.params.customerId)) {
+        return { ...fromRoute, params: { ...fromRoute.params, claimId: requestId } };
+      }
+    }
     if (fromRoute) return fromRoute;
   }
 
@@ -121,6 +127,7 @@ export function resolvePushDeepLink(data: PushPayloadData | null | undefined): N
   }
 
   if (
+    type === 'CLAIM_REQUEST_RECEIVED' ||
     type === 'CLAIM_CREATED' ||
     type === 'CUSTOMER_CLAIM_SUBMITTED' ||
     type === 'CUSTOMER_FILE_CREATED' ||
