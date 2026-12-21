@@ -90,11 +90,16 @@ export function ClaimsScreen({
       const generation = newEntryGeneration.current;
       return { ...await openClaimEntry(token, entry), generation };
     },
-    onSuccess: (result) => { if (result.generation === newEntryGeneration.current) setEditor(result.case); },
+    retry: false,
+    onSuccess: (result) => {
+      if (result.generation !== newEntryGeneration.current) return;
+      setSelectedId(null);
+      setEditor(result.case);
+    },
   });
   const [status, setStatus] = useState<ClaimStatus | "">("");
   const [picker, setPicker] = useState(false);
-  const [newClaimPicker, setNewClaimPicker] = useState(false);
+  const [showLink, setShowLink] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(initialClaimId);
   const [nextStatus, setNextStatus] = useState<ClaimStatus>("processing");
@@ -111,7 +116,7 @@ export function ClaimsScreen({
     setEditor(null);
     setCustomerId(initialCustomerId);
     setPicker(false);
-    setNewClaimPicker(false);
+    setShowLink(false);
     setSearch("");
     setSubmittedSearch("");
   }, [initialCustomerId]);
@@ -163,7 +168,7 @@ export function ClaimsScreen({
   const link = useQuery({
     queryKey: ["customer-app-link", customerId],
     queryFn: () => getCustomerAppLink(token, customerId!),
-    enabled: Boolean(token && customerId),
+    enabled: Boolean(token && customerId && showLink && !initialClaimId),
   });
   useEffect(() => {
     if (detail.data) {
@@ -409,7 +414,7 @@ export function ClaimsScreen({
                   }
                   variant="secondary"
                   fullWidth
-                  onPress={() => { setNewClaimPicker(false); setPicker(true); }}
+                  onPress={() => { setShowLink(false); setPicker(true); }}
                 />
               ) : null}
               <ScrollView
@@ -438,22 +443,11 @@ export function ClaimsScreen({
                   <AppText color="success">{notice}</AppText>
                 </Card>
               ) : null}
-              {!customerId && token ? <Button label="신규 청구" onPress={() => {
-                setNewClaimPicker(true);
-                setSearch("");
-                setSubmittedSearch("");
-                setPicker(true);
-              }} /> : null}
-              {customerId && token ? (
-                <Stack gap="sm">
-                  <Button label="신규 청구" loading={openEditor.isPending}
-                    onPress={() => openEditor.mutate({ kind: "new", customerId })} />
-                  {openEditor.isError ? <AppText color="textSecondary">청구를 열 수 없습니다.</AppText> : null}
-                  <CustomerClaimCaseHistory customerId={customerId} token={token}
-                    onOpen={(entry) => openEditor.mutate(entry)} busy={openEditor.isPending} />
-                </Stack>
+              {customerId && !initialClaimId ? (
+                <Button size="sm" variant="ghost" label={showLink ? "고객 앱 연결 닫기" : "고객 앱 연결 관리"}
+                  onPress={() => setShowLink(value => !value)} />
               ) : null}
-              {customerId ? (
+              {customerId && showLink && !initialClaimId ? (
                 <CustomerClaimConnectionCard
                   customerName={customer?.name ?? "선택 고객"}
                   linkValue={linkValue}
@@ -522,14 +516,14 @@ export function ClaimsScreen({
         open={picker}
         customers={submittedSearch ? customers.data ?? [] : []}
         search={search}
-        fixed={Boolean(initialCustomerId) || newClaimPicker}
+        fixed={Boolean(initialCustomerId)}
         onSearchChange={(value) => { setSearch(value); setSubmittedSearch(""); }}
-        onRegister={newClaimPicker ? () => { setPicker(false); router.push("/customers/new"); } : undefined}
+
         onClose={() => { setPicker(false); setSearch(""); setSubmittedSearch(""); }}
         onSelect={(id) => {
           setCustomerId(id);
           setPicker(false);
-          if (newClaimPicker && id) openEditor.mutate({ kind: "new", customerId: id });
+
         }}
       />
       <ClaimDetailModal
@@ -542,6 +536,7 @@ export function ClaimsScreen({
         error={statusMutation.error}
         loadError={detail.error}
         onClose={() => {
+          newEntryGeneration.current++;
           setSelectedId(null);
           setDetailActionError("");
           setDetailActionNotice("");
@@ -556,15 +551,19 @@ export function ClaimsScreen({
         bundleKind={bundleKind}
         onShareBundle={(kind) => void shareBundle(kind)}
         onOpenCustomer={(id) => {
+          newEntryGeneration.current++;
           setSelectedId(null);
           router.push(`/customers/${id}`);
         }}
         onOpenClaim={(record) => {
           if (openEditor.isPending) return;
-          setSelectedId(null);
-          setCustomerId(record.customerId);
-          openEditor.mutate({ kind: "customer_app", customerId: record.customerId, requestId: record.id });
+          if (record.id !== selectedId || (customerId && record.customerId !== customerId)) return;
+          setDetailActionError("");
+          openEditor.mutate({ kind: "customer_app", customerId: record.customerId, requestId: record.id }, {
+            onError: () => setDetailActionError("청구서를 열 수 없습니다. 청구내역을 확인해 주세요."),
+          });
         }}
+        openingClaim={openEditor.isPending}
         actionError={detailActionError}
         actionNotice={detailActionNotice}
         statusNotice={notice}
