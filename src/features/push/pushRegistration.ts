@@ -280,7 +280,7 @@ export function pushPayloadFromNotification(
   return {
     type: data.type != null ? String(data.type) : undefined,
     customerId: data.customerId != null ? String(data.customerId) : undefined,
-    claimId: data.claimId != null ? String(data.claimId) : undefined,
+    claimId: data.claimId != null ? String(data.claimId) : data.claimRequestId != null ? String(data.claimRequestId) : undefined,
     newsletterId: data.newsletterId != null ? String(data.newsletterId) : undefined,
     channel: data.channel != null ? String(data.channel) : undefined,
     boardSlug: data.boardSlug != null ? String(data.boardSlug) : undefined,
