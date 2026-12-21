@@ -84,6 +84,7 @@ export function ClaimsScreen({
   );
   const [editor, setEditor] = useState<Awaited<ReturnType<typeof openClaimEntry>>["case"] | null>(null);
   const newEntryGeneration = useRef(0);
+  const [selectedId, setSelectedId] = useState<number | null>(initialClaimId);
   const openEditor = useMutation({
     mutationFn: async (entry: ClaimEntry) => {
       if (!token) throw new Error("로그인이 필요합니다.");
@@ -101,7 +102,6 @@ export function ClaimsScreen({
   const [picker, setPicker] = useState(false);
   const [showLink, setShowLink] = useState(false);
   const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState<number | null>(initialClaimId);
   const [nextStatus, setNextStatus] = useState<ClaimStatus>("processing");
   const [statusMemo, setStatusMemo] = useState("");
   const [sendConfirm, setSendConfirm] = useState(false);
