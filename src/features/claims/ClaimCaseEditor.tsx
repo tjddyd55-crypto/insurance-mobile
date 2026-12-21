@@ -1,9 +1,9 @@
 import {FaxPanel} from "./FaxPanel";
-import { File } from "expo-file-system";
+import { File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import Pdf from "react-native-pdf";
 import * as DocumentPicker from "expo-document-picker";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Alert, Image, Pressable, Share, StyleSheet, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -530,7 +530,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
           </ClaimSection>
           <ClaimSection>
             <AppText variant="label">보험금 수령계좌</AppText>
-            <ChoiceRows columns={2}>
+            <ChoiceRows columns={1}>
             {([["auto_debit", "보험료 자동이체 계좌"], ["normal", "계좌 직접 입력"]] as const).map(([mode, label]) => (
             <ClaimChoice key={mode} label={label}
               checked={(data.paymentData.accountType === "manual" ? "normal" : data.paymentData.accountType ?? "auto_debit") === mode}
@@ -647,20 +647,8 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
               <Stack gap="xs">
                 <AppText>{file.fileName}</AppText>
                 {file.contentType.startsWith("image/") ? (
-                  <Image
-                    accessibilityLabel={`${file.fileName} 미리보기`}
-                    source={{
-                      uri: resolveApiUrl(`${path}/attachments/${encodeURIComponent(file.id)}/file`),
-                      headers: { Authorization: `Bearer ${token}` },
-                      cache: "reload",
-                    }}
-                    resizeMode="contain"
-                    style={[styles.thumbnail, { transform: [{ rotate: `${file.rotation ?? 0}deg` }] }]}
-                  />
-                ) : null}
-                {file.contentType.startsWith("image/") ? (
-                  <Button label="사진 확대" variant="secondary" disabled={busy}
-                    onPress={() => imagePreview.mutate({ ...file, url: `${path}/attachments/${encodeURIComponent(file.id)}/file` })} />
+                  <ClaimPhoto file={file} token={token}
+                    url={resolveApiUrl(`${path}/attachments/${encodeURIComponent(file.id)}/file`)} />
                 ) : null}
                 {file.contentType === "application/pdf" ? (
                   <Button label="첨부 PDF 확대" variant="secondary" disabled={busy}
@@ -753,6 +741,63 @@ function ClaimSection({ children }: { children: ReactNode }) {
   </Card>;
 }
 
+function ClaimPhoto({ file, token, url }: { file: Attachment; token: string; url: string }) {
+  const [attempt, retry] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const [preview, setPreview] = useState<{ url: string; token: string; uri: string | null }>();
+  const current = preview?.url === url && preview.token === token ? preview : undefined;
+  useEffect(() => {
+    const controller = new AbortController();
+    let local: File | undefined;
+    const timer = setTimeout(() => controller.abort(), 30000);
+    let disposed = false;
+    async function loadPhoto() {
+      try {
+        const response = await fetch(url, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("attachment");
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (disposed) return;
+        if (!bytes.length || controller.signal.aborted) throw new Error("attachment");
+        const ext = file.fileName.match(/\.([a-z0-9]{1,5})$/i)?.[1] ?? "jpg";
+        local = new File(Paths.cache, `claim-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`);
+        local.create();
+        local.write(bytes);
+        setPreview({ url, token, uri: local.uri });
+      } catch {
+        if (!disposed) setPreview({ url, token, uri: null });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    void loadPhoto();
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      controller.abort();
+      if (local?.exists) local.delete();
+    };
+  }, [attempt, file.fileName, token, url]);
+
+  if (!current) return <AppText>사진 불러오는 중…</AppText>;
+  if (!current.uri) return <Button label="사진 다시 불러오기" variant="secondary"
+    onPress={() => { setPreview(undefined); retry(value => value + 1); }} />;
+  return (
+    <View>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${file.fileName} 크게 보기`}
+        onPress={() => setExpanded(true)}>
+        <Image source={{ uri: current.uri }} resizeMode="contain"
+          onError={() => setPreview({ url, token, uri: null })}
+          style={[styles.thumbnail, { transform: [{ rotate: `${file.rotation ?? 0}deg` }] }]} />
+      </Pressable>
+      {expanded ? <NewsDetailImageViewerModal visible imageUrl={current.uri}
+        onClose={() => setExpanded(false)} /> : null}
+    </View>
+  );
+}
+
 function ChoiceRows({ columns, children }: { columns: number; children: ReactNode[] }) {
   const rows = Array.from({ length: Math.ceil(children.length / columns) }, (_, index) =>
     children.slice(index * columns, (index + 1) * columns));
@@ -781,7 +826,7 @@ const styles = StyleSheet.create({
   companyCell: { width: "49%" },
   companyLogo: { width: 28, height: 25 },
   companyButton: { minHeight: controlSize.lg, paddingHorizontal: spacing.xs },
-  thumbnail: { width: 72, height: 72 },
+  thumbnail: { width: "100%", aspectRatio: 1 },
 });
 
 
