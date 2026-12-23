@@ -21,10 +21,12 @@ export function CustomerCarsEditor({
   cars,
   onChange,
   disabled = false,
+  onInputFocus,
 }: {
   cars: CustomerCarFormItem[];
   onChange: (next: CustomerCarFormItem[]) => void;
   disabled?: boolean;
+  onInputFocus?: () => void;
 }) {
   const theme = useAppTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -93,6 +95,7 @@ export function CustomerCarsEditor({
               onChangeText={(value) => updateAt(index, { ...car, carNumber: value })}
               containerStyle={styles.grow}
               editable={!disabled}
+              onFocus={onInputFocus}
             />
             <TextField
               label="차종"
@@ -100,6 +103,7 @@ export function CustomerCarsEditor({
               onChangeText={(value) => updateAt(index, { ...car, carType: value })}
               containerStyle={styles.grow}
               editable={!disabled}
+              onFocus={onInputFocus}
             />
           </Inline>
           <Inline gap="sm">
@@ -110,6 +114,7 @@ export function CustomerCarsEditor({
               keyboardType="number-pad"
               containerStyle={styles.grow}
               editable={!disabled}
+              onFocus={onInputFocus}
             />
             <DateField
               label="갱신 예정일"

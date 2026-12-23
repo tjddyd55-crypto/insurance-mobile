@@ -5,22 +5,46 @@ import {
 } from "../customerWorkspaceActions";
 import { CUSTOMER_WORKSPACE_NAVIGATION_VARIANT } from "../customerFormChoices";
 
+const MOBILE_ACTION_IDS = [
+  "files",
+  "consultations",
+  "gaData",
+  "personalMessage",
+  "claimHistory",
+  "claims",
+  "memos",
+  "copy",
+  "coverageSimulations",
+  "todos",
+] as const;
+
 describe("customerWorkspaceActions", () => {
-  it("Native 고객 상세에서는 map/premiumPayments를 숨긴다", () => {
+  it("Native 고객 상세에서는 map/applications/premiumPayments를 숨긴다", () => {
     const actions = buildCustomerWorkspaceActions("홍길동");
-    expect(actions.map((action) => action.id)).toEqual([
-      "files",
-      "consultations",
+    expect(actions.map((action) => action.id)).toEqual([...MOBILE_ACTION_IDS]);
+    expect(actions.some((action) => action.id === "applications")).toBe(false);
+    expect(CUSTOMER_WORKSPACE_ACTIONS_HIDDEN_ON_MOBILE).toEqual([
+      "map",
       "applications",
-      "gaData",
-      "personalMessage",
-      "claims",
-      "memos",
-      "copy",
-      "coverageSimulations",
-      "todos",
+      "premiumPayments",
     ]);
-    expect(CUSTOMER_WORKSPACE_ACTIONS_HIDDEN_ON_MOBILE).toEqual(["map", "premiumPayments"]);
+  });
+
+  it("청구 내역과 청구 요청은 같은 행(연속)으로 노출된다", () => {
+    const actions = buildCustomerWorkspaceActions("홍길동");
+    const ids = actions.map((action) => action.id);
+    const historyIdx = ids.indexOf("claimHistory");
+    const claimsIdx = ids.indexOf("claims");
+    expect(historyIdx).toBeGreaterThanOrEqual(0);
+    expect(claimsIdx).toBe(historyIdx + 1);
+    expect(actions.find((a) => a.id === "claimHistory")?.label).toBe("청구 내역");
+    expect(actions.find((a) => a.id === "claims")?.label).toBe("청구 요청");
+    expect(actions.find((a) => a.id === "claimHistory")?.accessibilityLabel).toBe(
+      "홍길동 고객 청구 내역",
+    );
+    expect(actions.find((a) => a.id === "claims")?.accessibilityLabel).toBe(
+      "홍길동 고객 청구 요청",
+    );
   });
 
   it("includeMobileHidden 옵션으로 전체 action을 복구할 수 있다", () => {
@@ -32,6 +56,7 @@ describe("customerWorkspaceActions", () => {
       "applications",
       "gaData",
       "personalMessage",
+      "claimHistory",
       "claims",
       "memos",
       "copy",
@@ -52,8 +77,16 @@ describe("customerWorkspaceActions", () => {
     expect(resolveCustomerWorkspaceActionHref(12, "coverageSimulations")).toBe(
       "/customers/12/coverage-simulations",
     );
+    expect(resolveCustomerWorkspaceActionHref(12, "claimHistory")).toEqual({
+      pathname: "/customers/[customerId]/claim-history",
+      params: { customerId: "12" },
+    });
     expect(resolveCustomerWorkspaceActionHref(12, "claims")).toEqual({
       pathname: "/customers/[customerId]/claim-requests",
+      params: { customerId: "12" },
+    });
+    expect(resolveCustomerWorkspaceActionHref(12, "applications")).toEqual({
+      pathname: "/customers/[customerId]/application-documents",
       params: { customerId: "12" },
     });
     expect(resolveCustomerWorkspaceActionHref(12, "copy")).toBeNull();

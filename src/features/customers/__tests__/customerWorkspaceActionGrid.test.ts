@@ -7,10 +7,13 @@ import {
 import { lightTheme } from '../../../design-system';
 
 describe('CustomerWorkspaceActionGrid presentation', () => {
-  it('모바일 고객 상세 action grid에는 map/premiumPayments가 없다', () => {
+  it('모바일 고객 상세 action grid에는 map/applications/premiumPayments가 없다', () => {
     const actions = buildCustomerWorkspaceActions('홍길동');
     expect(actions.some((action) => action.id === 'map')).toBe(false);
+    expect(actions.some((action) => action.id === 'applications')).toBe(false);
     expect(actions.some((action) => action.id === 'premiumPayments')).toBe(false);
+    expect(actions.some((action) => action.id === 'claimHistory')).toBe(true);
+    expect(actions.some((action) => action.id === 'claims')).toBe(true);
   });
 
   it('모든 업무 action button은 filledGreen 스타일이다', () => {

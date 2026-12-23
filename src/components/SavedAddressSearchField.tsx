@@ -11,6 +11,7 @@ type SavedAddressSearchFieldProps = {
   savedAddress: string;
   onSavedAddressChange: (address: string) => void;
   disabled?: boolean;
+  onInputFocus?: () => void;
 };
 
 /**
@@ -21,6 +22,7 @@ export function SavedAddressSearchField({
   savedAddress,
   onSavedAddressChange,
   disabled = false,
+  onInputFocus,
 }: SavedAddressSearchFieldProps) {
   const [value, setValue] = useState<AddressSearchValue>(() =>
     parseAddressFromSave(savedAddress),
@@ -43,6 +45,11 @@ export function SavedAddressSearchField({
   };
 
   return (
-    <AddressSearchField value={value} onChange={handleChange} disabled={disabled} />
+    <AddressSearchField
+      value={value}
+      onChange={handleChange}
+      disabled={disabled}
+      onInputFocus={onInputFocus}
+    />
   );
 }

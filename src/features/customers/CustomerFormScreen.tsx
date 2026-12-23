@@ -8,7 +8,6 @@ import {
   StyleSheet,
   Switch,
   View,
-  type KeyboardEvent,
 } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -27,6 +26,7 @@ import {
   TextField,
   useAppTheme,
   useSafeFooterPadding,
+  useKeyboardRevealScroll,
   type AppTheme,
 } from '../../design-system';
 import { AddressSearchField } from '../../components/AddressSearchField';
@@ -81,7 +81,6 @@ import {
 } from './customerFormSectionOrder';
 import { customerQueryKeys } from './queryKeys';
 import type { ListCustomersResult } from './types';
-
 type CustomerFormScreenProps =
   | { mode: 'create'; customerId?: never }
   | { mode: 'edit-basic'; customerId: number };
@@ -108,7 +107,8 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
   const [discardOpen, setDiscardOpen] = useState(false);
   const [validationMessage, setValidationMessage] = useState<string | null>(null);
   const scrollRef = useRef<ScrollView>(null);
-  const kbHeightRef = useRef(0);
+  const keyboardReveal = useKeyboardRevealScroll(scrollRef);
+  const revealOnInputFocus = keyboardReveal.scheduleRevealFocusedInput;
   const discardOpenRef = useRef(false);
   const initialCreateFocusDoneRef = useRef(false);
   // 키보드가 열리면 하단 시스템 바 여백을 빼서 하단 버튼이 키보드 바로 위에 오게 한다.
@@ -117,19 +117,6 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
   useEffect(() => {
     discardOpenRef.current = discardOpen;
   }, [discardOpen]);
-
-  useEffect(() => {
-    const showSub = Keyboard.addListener('keyboardDidShow', (event: KeyboardEvent) => {
-      kbHeightRef.current = event.endCoordinates.height;
-    });
-    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
-      kbHeightRef.current = 0;
-    });
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -305,7 +292,7 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
     useCallback(() => {
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
         const action = resolveCustomerEditHardwareBack({
-          keyboardVisible: kbHeightRef.current > 0,
+          keyboardVisible: keyboardReveal.keyboardVisibleRef.current,
           discardDialogOpen: discardOpenRef.current,
         });
         if (action === 'defer-to-dialog') {
@@ -313,14 +300,14 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
         }
         if (action === 'dismiss-keyboard') {
           Keyboard.dismiss();
-          kbHeightRef.current = 0;
+          keyboardReveal.keyboardVisibleRef.current = false;
           return true;
         }
         attemptCloseEdit();
         return true;
       });
       return () => subscription.remove();
-    }, [attemptCloseEdit]),
+    }, [attemptCloseEdit, keyboardReveal.keyboardVisibleRef]),
   );
 
   const updateField = <K extends keyof CustomerFormState>(key: K, value: CustomerFormState[K]) => {
@@ -401,6 +388,7 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
               error={errors.name}
               onChangeText={(value) => updateField('name', value)}
               autoFocus={mode === 'create'}
+              onFocus={revealOnInputFocus}
             />
             <TextField
               label="연락처"
@@ -410,6 +398,7 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
               onChangeText={(value) => updateField('phone', value)}
               keyboardType="phone-pad"
               placeholder="010-1234-5678"
+              onFocus={revealOnInputFocus}
             />
             <TextField
               label="주민등록번호"
@@ -422,6 +411,7 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
               helperText="민감정보이므로 업무에 필요한 범위에서만 입력해 주세요."
               autoComplete="off"
               textContentType="none"
+              onFocus={revealOnInputFocus}
             />
             <SegmentedChoice
               label="성별"
@@ -446,6 +436,7 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
                 onChangeText={(value) => updateField('height', value)}
                 keyboardType="number-pad"
                 containerStyle={styles.grow}
+                onFocus={revealOnInputFocus}
               />
               <TextField
                 label="몸무게(kg)"
@@ -453,13 +444,20 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
                 onChangeText={(value) => updateField('weight', value)}
                 keyboardType="number-pad"
                 containerStyle={styles.grow}
+                onFocus={revealOnInputFocus}
               />
             </Inline>
-            <TextField label="직업" value={form.job} onChangeText={(value) => updateField('job', value)} />
+            <TextField
+              label="직업"
+              value={form.job}
+              onChangeText={(value) => updateField('job', value)}
+              onFocus={revealOnInputFocus}
+            />
             <AddressSearchField
               value={form.address}
               onChange={(address) => updateField('address', address)}
               disabled={saveMutation.isPending}
+              onInputFocus={revealOnInputFocus}
             />
             <SelectField
               label="유입 경로"
@@ -475,6 +473,7 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
                 value={form.referrerName}
                 onChangeText={(value) => updateField('referrerName', value)}
                 placeholder={getInflowSourceDetailFieldMeta(form.inflowSource)?.placeholder}
+                onFocus={revealOnInputFocus}
               />
             ) : null}
             <CustomerContractButtons value={form.contractStatus ?? "CONTRACTED"}
@@ -513,22 +512,14 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
                 multiline
                 value={form.treatmentHistoryNote}
                 onChangeText={(value) => updateField('treatmentHistoryNote', value)}
-                onFocus={() => {
-                  requestAnimationFrame(() => {
-                    scrollRef.current?.scrollToEnd({ animated: true });
-                  });
-                }}
+                onFocus={revealOnInputFocus}
               />
               <TextField
                 label="약 복용 관련"
                 multiline
                 value={form.medicationHistoryNote}
                 onChangeText={(value) => updateField('medicationHistoryNote', value)}
-                onFocus={() => {
-                  requestAnimationFrame(() => {
-                    scrollRef.current?.scrollToEnd({ animated: true });
-                  });
-                }}
+                onFocus={revealOnInputFocus}
               />
               <DetailSubsectionLabel label="보험 가입" />
               <TextField
@@ -536,11 +527,7 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
                 multiline
                 value={form.insuranceHistory}
                 onChangeText={(value) => updateField('insuranceHistory', value)}
-                onFocus={() => {
-                  requestAnimationFrame(() => {
-                    scrollRef.current?.scrollToEnd({ animated: true });
-                  });
-                }}
+                onFocus={revealOnInputFocus}
               />
               <DetailSubsectionLabel label="계좌" />
               <TextField
@@ -548,11 +535,7 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
                 multiline
                 value={form.accountNumber}
                 onChangeText={(value) => updateField('accountNumber', value)}
-                onFocus={() => {
-                  requestAnimationFrame(() => {
-                    scrollRef.current?.scrollToEnd({ animated: true });
-                  });
-                }}
+                onFocus={revealOnInputFocus}
               />
             </View>
           </FormSection>
@@ -568,6 +551,7 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
               cars={form.cars}
               onChange={(cars) => updateField('cars', cars)}
               disabled={saveMutation.isPending}
+              onInputFocus={revealOnInputFocus}
             />
           </CollapsibleFormSection>
         );
@@ -588,6 +572,7 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
                   businessInfo: { ...previous.businessInfo, representativeName: value },
                 }))
               }
+              onFocus={revealOnInputFocus}
             />
             <TextField
               label="사업자번호"
@@ -599,6 +584,7 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
                   businessInfo: { ...previous.businessInfo, businessNumber: value },
                 }))
               }
+              onFocus={revealOnInputFocus}
             />
             <SavedAddressSearchField
               savedAddress={form.businessInfo.businessAddress}
@@ -609,6 +595,7 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
                 }))
               }
               disabled={saveMutation.isPending}
+              onInputFocus={revealOnInputFocus}
             />
             <TextField
               label="메모"
@@ -621,6 +608,7 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
                   businessInfo: { ...previous.businessInfo, memo: value },
                 }))
               }
+              onFocus={revealOnInputFocus}
             />
           </CollapsibleFormSection>
         );
@@ -637,6 +625,7 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
                 updateField('fireInsuranceLocations', fireInsuranceLocations)
               }
               disabled={saveMutation.isPending}
+              onInputFocus={revealOnInputFocus}
             />
           </CollapsibleFormSection>
         );
@@ -652,6 +641,7 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
               items={form.specialDates}
               onChange={(specialDates) => updateField('specialDates', specialDates)}
               disabled={saveMutation.isPending}
+              onInputFocus={revealOnInputFocus}
             />
           </CollapsibleFormSection>
         );
@@ -667,6 +657,7 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
               items={form.customFields}
               onChange={(customFields) => updateField('customFields', customFields)}
               disabled={saveMutation.isPending}
+              onInputFocus={revealOnInputFocus}
             />
           </CollapsibleFormSection>
         );
@@ -695,6 +686,13 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
+        onScroll={keyboardReveal.onScroll}
+        scrollEventThrottle={16}
+        onLayout={() => {
+          if (keyboardReveal.keyboardInset > 0) {
+            revealOnInputFocus();
+          }
+        }}
       >
         {sectionOrder.map((sectionId) => (
           <View key={sectionId}>{renderFormSection(sectionId)}</View>

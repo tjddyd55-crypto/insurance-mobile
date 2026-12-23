@@ -12,6 +12,8 @@ type AddressSearchFieldProps = {
   zonecodePlaceholder?: string;
   addressPlaceholder?: string;
   detailPlaceholder?: string;
+  /** 키보드가 열린 뒤 포커스 입력이 보이도록 스크롤할 때 호출 (고객 폼 등) */
+  onInputFocus?: () => void;
 };
 
 /**
@@ -25,6 +27,7 @@ export function AddressSearchField({
   zonecodePlaceholder = "우편번호",
   addressPlaceholder = "주소 검색 버튼을 눌러 주세요",
   detailPlaceholder = "상세주소 (동/호수 등)",
+  onInputFocus,
 }: AddressSearchFieldProps) {
   const [open, setOpen] = useState(false);
 
@@ -64,6 +67,7 @@ export function AddressSearchField({
         editable={!disabled}
         placeholder={detailPlaceholder}
         onChangeText={(detailAddress) => onChange({ ...value, detailAddress })}
+        onFocus={onInputFocus}
       />
       <AddressSearchModal
         open={open}

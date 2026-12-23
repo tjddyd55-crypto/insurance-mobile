@@ -7,6 +7,7 @@ export type CustomerWorkspaceActionId =
   | "applications"
   | "gaData"
   | "personalMessage"
+  | "claimHistory"
   | "claims"
   | "memos"
   | "copy"
@@ -23,6 +24,7 @@ export type CustomerWorkspaceAction = {
 /** Native 고객 상세에서 숨기는 action (route/handler는 유지). */
 export const CUSTOMER_WORKSPACE_ACTIONS_HIDDEN_ON_MOBILE: CustomerWorkspaceActionId[] = [
   "map",
+  "applications",
   "premiumPayments",
 ];
 
@@ -39,7 +41,8 @@ const CUSTOMER_WORKSPACE_ACTION_TEMPLATES: CustomerWorkspaceActionTemplate[] = [
   { id: "applications", label: "신청서", accessibilitySuffix: "신청서" },
   { id: "gaData", label: "GA 데이터 보기", accessibilitySuffix: "GA 데이터 보기" },
   { id: "personalMessage", label: "개인메시지", accessibilitySuffix: "개인메시지" },
-  { id: "claims", label: "청구", accessibilitySuffix: "청구" },
+  { id: "claimHistory", label: "청구 내역", accessibilitySuffix: "청구 내역" },
+  { id: "claims", label: "청구 요청", accessibilitySuffix: "청구 요청" },
   { id: "memos", label: "메모", accessibilitySuffix: "메모" },
   { id: "copy", label: "복사", accessibilitySuffix: "정보 복사" },
   { id: "premiumPayments", label: "카드 수납", accessibilitySuffix: "카드 수납" },
@@ -95,6 +98,11 @@ export function resolveCustomerWorkspaceActionHref(
     case "personalMessage":
       return {
         pathname: "/customers/[customerId]/news",
+        params: { customerId: String(customerId) },
+      };
+    case "claimHistory":
+      return {
+        pathname: "/customers/[customerId]/claim-history",
         params: { customerId: String(customerId) },
       };
     case "claims":

@@ -10,10 +10,12 @@ export function CustomerCustomFieldsEditor({
   items,
   onChange,
   disabled = false,
+  onInputFocus,
 }: {
   items: CustomerCustomFieldFormItem[];
   onChange: (next: CustomerCustomFieldFormItem[]) => void;
   disabled?: boolean;
+  onInputFocus?: () => void;
 }) {
   const updateAt = (index: number, next: CustomerCustomFieldFormItem) => {
     const copy = [...items];
@@ -43,6 +45,7 @@ export function CustomerCustomFieldsEditor({
             maxLength={CUSTOMER_CUSTOM_FIELD_LABEL_MAX}
             editable={!disabled}
             onChangeText={(value) => updateAt(index, { ...item, label: value })}
+            onFocus={onInputFocus}
           />
           <TextField
             label="입력값"
@@ -51,6 +54,7 @@ export function CustomerCustomFieldsEditor({
             editable={!disabled}
             multiline
             onChangeText={(value) => updateAt(index, { ...item, value: value })}
+            onFocus={onInputFocus}
           />
           <Button
             label="삭제"
