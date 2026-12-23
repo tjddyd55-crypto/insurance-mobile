@@ -6,6 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { apiRequest } from "../../../api/client";
 import { DesignSystemProvider } from "../../../design-system";
+import * as formDataUploadPart from "../../files/formDataUploadPart";
 import { downloadRemoteFile, shareRemoteFile } from "../../files/remoteFileSharing";
 import { ClaimCaseEditor } from "../ClaimCaseEditor";
 import type { ClaimCase } from "../claimCaseApi";
@@ -17,8 +18,9 @@ jest.mock("../../../api/client", () => ({
 jest.mock("../../../components/NewsDetailImageViewerModal", () => ({ NewsDetailImageViewerModal: () => null }));
 jest.mock("expo-file-system", () => ({
   File: class {
-    exists = false;
+    exists = true;
     uri = "file:///cache/test-signature.png";
+    bytes = jest.fn().mockResolvedValue(new Uint8Array([1, 2, 3]));
     create() { this.exists = true; }
     write() {}
     delete() { this.exists = false; }
@@ -138,6 +140,7 @@ test("opens a fresh draft for attachments and reuses it for signing and PDF gene
   let selected = false;
   let attached = false;
   const uploaded = { id: "test-file", fileName: "test.pdf", contentType: "application/pdf" };
+  const appendUpload = jest.spyOn(formDataUploadPart, "appendPickedFiles");
   const api = jest.mocked(apiRequest);
   api.mockClear();
   api.mockImplementation(async (path, options) => {
@@ -223,7 +226,19 @@ test("opens a fresh draft for attachments and reuses it for signing and PDF gene
     fileName: "테스트보험사_청구서_합성고객_20261213.pdf",
   })));
   expect(api.mock.calls.filter(([path]) => path === "/api/insurance-claim/cases")).toHaveLength(1);
-  expect(api).toHaveBeenCalledWith("/api/insurance-claim/cases/12/attachments", expect.objectContaining({ method: "POST" }));
+  expect(api).toHaveBeenCalledWith("/api/insurance-claim/cases/12/attachments", expect.objectContaining({
+    method: "POST",
+    headers: { "X-ONEFC-Filename-Encoding": "uri-component" },
+  }));
+  expect(appendUpload).toHaveBeenCalledWith(expect.any(FormData), "files", [
+    { uri: "file:///cache/test.pdf", name: "test.pdf", type: "application/pdf" },
+  ]);
+  const uploadPart = formDataUploadPart.createExpoFetchFormDataPart(
+    "file:///cache/test.pdf", "test.pdf", "application/pdf",
+  ) as { bytes?: () => unknown; uri?: string };
+  expect(typeof uploadPart.bytes).toBe("function");
+  expect(uploadPart.uri).toBeUndefined();
+  appendUpload.mockRestore();
   expect(api).toHaveBeenCalledWith("/api/insurance-claim/cases/12/generate", expect.objectContaining({ method: "POST" }));
   share.mockRestore();
   ui.unmount();
@@ -275,6 +290,54 @@ test("retains an edited generated case when save-and-exit fails, then discards o
   expect(onClose).toHaveBeenCalledTimes(1);
   expect(api.mock.calls.filter(([, options]) => options?.method === "PATCH")).toHaveLength(1);
   confirm.mockRestore();
+  ui.unmount();
+  queryClient.clear();
+});
+
+test("generates PDF without a consent alert when an in-person signature is present", async () => {
+  const person = { name: "합성 고객", ssn: "", phone: "" };
+  const record: ClaimCase = {
+    id: 12, customerId: 34, attachments: [],
+    commonData: {
+      insured: person, contractor: person, beneficiary: person,
+      contractorMode: "same", beneficiaryMode: "insured", claimData: {}, paymentData: {},
+    },
+    requests: [{ id: 56, companyName: "테스트 보험사", generated: false, insuranceCompanyId: 78 }],
+  };
+  const api = jest.mocked(apiRequest);
+  api.mockClear();
+  api.mockImplementation(async (path, options) => {
+    if (path.endsWith("/availability")) return { companies: [
+      { id: 78, companyName: "테스트 보험사", companyType: "life", ready: true, reason: "" },
+    ] } as never;
+    if (path.endsWith("/signature-status")) return { requests: [{
+      requestId: 56, documentRevision: "v1", documentsReady: true,
+      requiredSigners: [{ role: "insured", personName: person.name, personKey: "person1", state: "missing" }],
+    }] } as never;
+    if (path.endsWith("/signatures")) return { ok: true } as never;
+    if (path.endsWith("/generate") && options?.method === "POST") {
+      return { case: { ...record, requests: [{ ...record.requests[0], generated: true }] } } as never;
+    }
+    if (path.startsWith("/api/insurance-claim/cases/12")) return { case: record } as never;
+    throw new Error(`Unexpected API request: ${path}`);
+  });
+  const alert = jest.spyOn(Alert, "alert");
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
+  const ui = render(
+    <SafeAreaProvider initialMetrics={{
+      frame: { x: 0, y: 0, width: 360, height: 800 },
+      insets: { left: 0, right: 0, top: 0, bottom: 0 },
+    }}><DesignSystemProvider><QueryClientProvider client={queryClient}>
+      <ClaimCaseEditor record={record} token="synthetic-token" onClose={jest.fn()} />
+    </QueryClientProvider></DesignSystemProvider></SafeAreaProvider>,
+  );
+  await waitFor(() => expect(ui.getByRole("button", { name: "대면 서명 입력 영역" })).toBeEnabled());
+  fireEvent.press(ui.getByRole("button", { name: "대면 서명 입력 영역" }));
+  await waitFor(() => expect(ui.getByRole("button", { name: "PDF 생성" })).toBeEnabled());
+  fireEvent.press(ui.getByRole("button", { name: "PDF 생성" }));
+  await waitFor(() => expect(api).toHaveBeenCalledWith("/api/insurance-claim/cases/12/generate", expect.objectContaining({ method: "POST" })));
+  expect(alert.mock.calls.some(([title]) => title === "서명 저장 및 PDF 생성")).toBe(false);
+  alert.mockRestore();
   ui.unmount();
   queryClient.clear();
 });

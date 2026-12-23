@@ -11,6 +11,7 @@ import { NewsDetailImageViewerModal } from "../../components/NewsDetailImageView
 import { apiRequest, resolveApiUrl } from "../../api/client";
 import { AppText, Button, Card, Inline, Screen, Stack, TextField, controlSize, lightTheme, spacing, useAppTheme } from "../../design-system";
 import { KeyboardAwareModal } from "../../design-system/components/KeyboardAwareModal";
+import { appendPickedFiles } from "../files/formDataUploadPart";
 import { downloadRemoteFile, shareRemoteFile } from "../files/remoteFileSharing";
 
 import { insuranceNewsletterLogo } from "../insurance-contacts/insuranceContactLogo";
@@ -271,23 +272,34 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
         throw new Error("카메라 권한을 허용해 주세요.");
       }
       const body = new FormData();
-      const append = (uri: string, name: string, type: string) =>
-        body.append("files", { uri, name, type } as unknown as Blob);
+      const pickedFiles: { uri: string; name: string; type: string }[] = [];
       if (source === "files") {
         const picked = await DocumentPicker.getDocumentAsync({
           type: "application/pdf", multiple: true, copyToCacheDirectory: true,
         });
         if (picked.canceled) return null;
-        picked.assets.forEach((file) => append(file.uri, file.name, file.mimeType ?? "application/octet-stream"));
+        picked.assets.forEach((file) => pickedFiles.push({
+          uri: file.uri, name: file.name, type: file.mimeType ?? "application/octet-stream",
+        }));
       } else {
         const picked = source === "camera"
           ? await ImagePicker.launchCameraAsync({ mediaTypes: ["images"] })
           : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsMultipleSelection: true });
         if (picked.canceled) return null;
-        picked.assets.forEach((file, index) => append(file.uri, file.fileName ?? `photo-${index + 1}.jpg`, file.mimeType ?? "image/jpeg"));
+        picked.assets.forEach((file, index) => pickedFiles.push({
+          uri: file.uri,
+          name: file.fileName ?? `photo-${index + 1}.jpg`,
+          type: file.mimeType ?? "image/jpeg",
+        }));
       }
+      appendPickedFiles(body, "files", pickedFiles);
       const currentPath = !saved || attachmentChanges ? await save.mutateAsync(false) : await ensureCasePath();
-      return apiRequest<{ case: ClaimCase }>(`${currentPath}/attachments`, { token, method: "POST", body });
+      return apiRequest<{ case: ClaimCase }>(`${currentPath}/attachments`, {
+        token,
+        method: "POST",
+        headers: { "X-ONEFC-Filename-Encoding": "uri-component" },
+        body,
+      });
     },
     onSuccess: (result) => { if (result) { setAttachments(result.case.attachments); setRequests(result.case.requests); } },
   });
@@ -423,7 +435,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
           onError={() => setPdfError(true)} />
         {pdfError ? <AppText>PDF를 표시하지 못했습니다.</AppText> : null}
         {openLocalPdf.isError ? <AppText>다음 문서를 열지 못했습니다. 다시 시도해 주세요.</AppText> : null}
-        {finalPreview ? <Inline wrap>
+        {finalPreview ? <Inline wrap justify="center" style={{ alignSelf: "stretch" }}>
           <Button label="저장" variant="secondary" disabled={busy}
             onPress={() => transfer.mutate({ request: finalPreview, share: false })} />
           <Button label="공유" variant="secondary" disabled={busy}
@@ -676,13 +688,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
             <AppText variant="label">최종 PDF</AppText>
             <AppText variant="caption">청구서·동의서·첨부자료를 하나로</AppText>
             <Button label="PDF 생성" variant="actionEmphasis" loading={generate.isPending} disabled={!editable || busy || drawing || !selected.length}
-            onPress={() => {
-              if (!Object.keys(strokes).length) { generate.mutate(false); return; }
-              Alert.alert("서명 저장 및 PDF 생성", "서명자가 청구서와 개인정보 동의서를 확인하고 동의한 경우에만 진행해 주세요.", [
-                { text: "취소", style: "cancel" },
-                { text: "동의 및 생성", onPress: () => generate.mutate(true) },
-              ]);
-            }} />
+            onPress={() => generate.mutate(Object.keys(strokes).length > 0)} />
             {saved && !Object.keys(strokes).length ? requests.filter(item => selected.includes(item.insuranceCompanyId) && finalPdf(item)).map(item => (
             <Button key={item.id} label={`${item.companyName ?? "보험회사"} 청구서`}
               variant="secondary" disabled={busy}

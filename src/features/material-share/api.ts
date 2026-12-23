@@ -1,4 +1,5 @@
 import { apiRequest, resolveApiUrl } from '../../api/client';
+import { appendPickedFiles } from '../files/formDataUploadPart';
 export type Info = {
   title: string;
   description: string | null;
@@ -67,8 +68,7 @@ export function materials(token: string) {
     order: (id: string, fileIds: string[]) => call(base(id) + '/files/order', 'PATCH', { fileIds }),
     upload: (id: string, files: Local[]) => {
       const form = new FormData();
-      for (const { uri, name, type } of files)
-        form.append('files', { uri, name, type } as unknown as Blob);
+      appendPickedFiles(form, 'files', files.map(({ uri, name, type }) => ({ uri, name, type })));
       return apiRequest<{ files: Remote[] }>('/api/material-shares' + base(id) + '/files', {
         token,
         method: 'POST',
