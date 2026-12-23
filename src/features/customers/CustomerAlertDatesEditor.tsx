@@ -16,10 +16,12 @@ export function CustomerAlertDatesEditor({
   items,
   onChange,
   disabled = false,
+  onInputFocus,
 }: {
   items: CustomerSpecialDateFormItem[];
   onChange: (next: CustomerSpecialDateFormItem[]) => void;
   disabled?: boolean;
+  onInputFocus?: () => void;
 }) {
   const updateAt = (index: number, next: CustomerSpecialDateFormItem) => {
     const copy = [...items];
@@ -49,6 +51,7 @@ export function CustomerAlertDatesEditor({
             value={item.title}
             onChangeText={(value) => updateAt(index, { ...item, title: value })}
             editable={!disabled}
+            onFocus={onInputFocus}
           />
           <DateField
             label="날짜"

@@ -9,12 +9,14 @@ type Props = {
   items: CustomerFireInsuranceLocationFormItem[];
   onChange: (next: CustomerFireInsuranceLocationFormItem[]) => void;
   disabled?: boolean;
+  onInputFocus?: () => void;
 };
 
 export function CustomerFireInsuranceLocationsEditor({
   items,
   onChange,
   disabled = false,
+  onInputFocus,
 }: Props) {
   const updateAt = (index: number, next: CustomerFireInsuranceLocationFormItem) => {
     const copy = [...items];
@@ -53,6 +55,7 @@ export function CustomerFireInsuranceLocationsEditor({
             savedAddress={item.address}
             onSavedAddressChange={(address) => updateAt(index, { ...item, address })}
             disabled={disabled}
+            onInputFocus={onInputFocus}
           />
           <TextField
             label="메모"
@@ -60,6 +63,7 @@ export function CustomerFireInsuranceLocationsEditor({
             value={item.memo}
             editable={!disabled}
             onChangeText={(value) => updateAt(index, { ...item, memo: value })}
+            onFocus={onInputFocus}
           />
         </Stack>
       ))}
