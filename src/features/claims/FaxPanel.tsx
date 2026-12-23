@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Alert, Switch, View } from "react-native";
 import { AppText, Button, TextField, Card, Screen, Stack } from "../../design-system";
 import { KeyboardAwareModal } from "../../design-system/components/KeyboardAwareModal";
-import { useFax, labels, status, locked } from "./useFax";
+import { useFax, labels, status, locked, SEND_BLOCKED_NOTICE } from "./useFax";
 export function FaxPanel({
   token,
   id,
@@ -15,7 +15,17 @@ export function FaxPanel({
   const f = useFax(token, id, "");
   const [mode, open] = useState<number | null>(null);
   const [history, show] = useState(false);
-  if (!f.enabled) return f.error ? <AppText>{f.error}</AppText> : null;
+  if (f.enabled === undefined && !f.error) return null;
+  if (f.enabled === false) {
+    return f.error ? (
+      <AppText>{f.error}</AppText>
+    ) : (
+      <AppText>팩스 발송 기능이 현재 비활성화되어 있습니다.</AppText>
+    );
+  }
+  if (f.enabled !== true) {
+    return f.error ? <AppText>{f.error}</AppText> : null;
+  }
   const start = (request: number) => {
     open(request);
     f.begin(
@@ -26,10 +36,12 @@ export function FaxPanel({
   };
   return (
     <Stack>
+      {f.sendBlocked ? <AppText>{SEND_BLOCKED_NOTICE}</AppText> : null}
       {f.docs.map((d) => (
         <View key={d.request}>
           <AppText variant="caption">
-            {d.company} · 모의 {status(d)}
+            {d.company} · {f.mockMode ? "모의 " : ""}
+            {status(d)}
           </AppText>
           {!summary && !locked(d) && (
             <Button
@@ -50,7 +62,9 @@ export function FaxPanel({
       {f.history.length > 0 && (
         <Button
           variant="secondary"
-          label={"모의 발송내역 " + f.history.length + "건"}
+          label={
+            (f.mockMode ? "모의 발송내역 " : "발송내역 ") + f.history.length + "건"
+          }
           onPress={() => show(!history)}
         />
       )}
@@ -73,7 +87,10 @@ export function FaxPanel({
           <Screen scroll>
             <Card>
               <Stack>
-                <AppText variant="heading">팩스 발송 · 모의 테스트</AppText>
+                <AppText variant="heading">
+                  {f.mockMode ? "팩스 발송 · 모의 테스트" : "팩스 발송"}
+                </AppText>
+                {f.sendBlocked ? <AppText>{SEND_BLOCKED_NOTICE}</AppText> : null}
                 {f.docs
                   .filter((d) => !mode || mode === d.request)
                   .map((d) => {
@@ -119,9 +136,12 @@ export function FaxPanel({
                 </AppText>
                 {f.error ? <AppText>{f.error}</AppText> : null}
                 <Button
-                  disabled={!f.ready.length || f.invalid || f.busy}
+                  disabled={
+                    !f.ready.length || f.invalid || f.busy || f.sendBlocked
+                  }
                   label="발송 확인"
-                  onPress={() =>
+                  onPress={() => {
+                    if (f.sendBlocked) return;
                     Alert.alert(
                       f.message,
                       f.ready
@@ -130,14 +150,14 @@ export function FaxPanel({
                       [
                         { text: "취소" },
                         {
-                          text: "모의 발송",
+                          text: f.mockMode ? "모의 발송" : "팩스 발송",
                           onPress: async () => {
                             if (await f.send()) open(null);
                           },
                         },
                       ],
-                    )
-                  }
+                    );
+                  }}
                 />
                 <Button
                   variant="secondary"

@@ -21,7 +21,18 @@ type Doc = {
   recipient: string;
   last?: Job;
 };
-type Data = { enabled: boolean; docs?: Doc[]; history?: Job[] };
+type Data = {
+  enabled: boolean;
+  realSend?: boolean;
+  mockMode?: boolean;
+  provider?: string;
+  unit?: number;
+  costConfirmed?: boolean;
+  docs?: Doc[];
+  history?: Job[];
+};
+export const SEND_BLOCKED_NOTICE =
+  "현재 실제 팩스 발송 준비 중입니다(팝빌 운영전환 승인 대기). 승인 완료 후 실제 발송이 가능합니다.";
 export const labels: Record<string, string> = {
   QUEUED: "발송 대기",
   PROCESSING: "처리 중",
@@ -63,6 +74,11 @@ export function useFax(token: string, id: number, version: string) {
     };
   }, [token, path, version, refresh]);
   const docs = data?.docs ?? [];
+  const enabled = data?.enabled;
+  const mockMode = data?.mockMode === true;
+  const realSend = data?.realSend;
+  const sendBlocked =
+    enabled === true && !mockMode && realSend !== true;
   const ready = selected.filter((d) => d.recipient.trim());
   const invalid = ready.some(
     (d) =>
@@ -74,7 +90,7 @@ export function useFax(token: string, id: number, version: string) {
       ),
   );
   const send = async () => {
-    if (!ready.length || invalid || busy) return;
+    if (sendBlocked || !ready.length || invalid || busy) return;
     wait(true);
     fail("");
     try {
@@ -105,10 +121,17 @@ export function useFax(token: string, id: number, version: string) {
     fail("");
     set(items.filter((d) => !locked(d)));
   }, []);
+  const sendKind = mockMode ? "모의 발송" : "팩스 발송";
   return {
     docs,
     history: data?.history ?? [],
-    enabled: data?.enabled,
+    enabled,
+    mockMode,
+    realSend,
+    provider: data?.provider,
+    unit: data?.unit,
+    costConfirmed: data?.costConfirmed,
+    sendBlocked,
     selected,
     set,
     ready,
@@ -119,7 +142,9 @@ export function useFax(token: string, id: number, version: string) {
     begin,
     message:
       ready.length +
-      "개 보험회사 모의 발송 · 번호 미입력 " +
+      "개 보험회사 " +
+      sendKind +
+      " · 번호 미입력 " +
       (selected.length - ready.length) +
       "곳 제외" +
       (ready.some((d) => d.last) ? " · 재발송 포함" : ""),
