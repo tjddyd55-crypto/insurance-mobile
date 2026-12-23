@@ -5,15 +5,24 @@ const MEDICAL_QUESTION_TEXT =
   "최근 5년 이내에 수술·입원·치료를 받은 적이 있습니까?";
 const MEDICAL_QUESTION_HINT = "(질병명, 치료기간, 현재 상태를 적어 주세요)";
 
-function medicalDisplay(customer: CustomerRecord): string {
-  const parts = [
-    customer.notes.treatmentHistoryNote,
-    customer.notes.medicationHistoryNote,
-    customer.medical,
-  ]
-    .map((value) => String(value ?? "").trim())
-    .filter(Boolean);
-  return parts.join("\n");
+function medicalDisplay(
+  customer: CustomerRecord | Partial<CustomerRecord>,
+): string {
+  const treatment = String(
+    customer.notes?.treatmentHistoryNote ?? "",
+  ).trim();
+  const medication = String(
+    customer.notes?.medicationHistoryNote ?? "",
+  ).trim();
+
+  if (treatment || medication) {
+    if (treatment && medication) {
+      return `${treatment}\n\n${medication}`;
+    }
+    return treatment || medication;
+  }
+
+  return String(customer.medical ?? "").trim();
 }
 
 /** Web `buildKakaoCustomerCopyText` parity */
