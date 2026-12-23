@@ -1,9 +1,15 @@
-import {FaxPanel} from "./FaxPanel";
 import { useQuery } from "@tanstack/react-query";
 
 import { apiRequest } from "../../api/client";
-import { AppText, Button, Card, Inline, Stack } from "../../design-system";
+import { AppText, Badge, Button, Card, Inline, Stack } from "../../design-system";
 import type { ClaimEntry } from "./claimCaseApi";
+import {
+  CLAIM_HISTORY_STATE_BADGE_TONES,
+  CLAIM_HISTORY_STATE_LABELS,
+  claimHistoryAction,
+  claimHistoryHasFinalPdf,
+  deriveClaimHistoryState,
+} from "./claimHistoryStatus";
 import { formatClaimDate } from "./claimsModel";
 
 type ClaimCaseHistoryRow = {
@@ -13,15 +19,11 @@ type ClaimCaseHistoryRow = {
   status: string;
   editable?: boolean;
   attachmentsCount: number;
-  requestSummaries: { companyName: string | null }[];
-};
-
-const STATUS_LABELS: Readonly<Record<string, string>> = {
-  draft: "작성 중",
-  ready: "작성 완료",
-  signed: "서명 완료",
-  completed: "완료",
-  canceled: "취소",
+  requestSummaries: {
+    companyName: string | null;
+    status?: string;
+    faxStatus?: string | null;
+  }[];
 };
 
 export function CustomerClaimCaseHistory({
@@ -72,26 +74,33 @@ export function CustomerClaimCaseHistory({
         <AppText color="textSecondary">등록된 청구 건이 없습니다.</AppText>
       ) : null}
       {history.data?.map((row) => {
-        const editable = row.editable ?? ["draft", "ready", "signature_pending"].includes(row.status);
+        const requestStatuses = row.requestSummaries
+          .map((request) => request.status)
+          .filter((status): status is string => Boolean(status));
+        const requestFaxStatuses = row.requestSummaries.map((request) => request.faxStatus);
+        const state = deriveClaimHistoryState({
+          statuses: requestStatuses,
+          faxStatuses: requestFaxStatuses,
+          caseEditable: row.editable,
+          caseStatus: row.status,
+        });
+        const hasFinalPdf = claimHistoryHasFinalPdf(requestStatuses);
+        const action = claimHistoryAction(state, { hasFinalPdf });
         const companies = row.requestSummaries.map((request) => request.companyName).filter(Boolean);
         return (
           <Card key={row.id} variant="outlined">
-          <FaxPanel summary token={token} id={row.id}/>
             <Stack gap="xs">
-              <Inline justify="space-between">
+              <Inline justify="space-between" align="center">
                 <AppText variant="caption">{formatClaimDate(row.createdAt)}</AppText>
-                <AppText variant="label">{STATUS_LABELS[row.status] ?? "청구 기록"}</AppText>
+                <Badge
+                  label={CLAIM_HISTORY_STATE_LABELS[state]}
+                  tone={CLAIM_HISTORY_STATE_BADGE_TONES[state]}
+                />
               </Inline>
               <AppText variant="title">{companies.join(" · ") || "보험회사 미선택"}</AppText>
               <AppText variant="caption">첨부 {row.attachmentsCount}개</AppText>
-              {editable ? (
-                <Button label="이어서 작성" variant="secondary" disabled={busy}
-                  onPress={() => onOpen({ kind: "resume", caseId: row.id })} />
-              ) : null}
-              {!editable ? (
-                <Button label="재청구" variant="secondary" disabled={busy}
-                  onPress={() => onOpen({ kind: "reclaim", caseId: row.id })} />
-              ) : null}
+              <Button label={action.label} variant="secondary" disabled={busy}
+                onPress={() => onOpen({ kind: "resume", caseId: row.id })} />
             </Stack>
           </Card>
         );
