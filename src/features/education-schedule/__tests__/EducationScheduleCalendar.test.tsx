@@ -1,3 +1,4 @@
+import { StyleSheet } from 'react-native';
 import { render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -39,9 +40,9 @@ test('month-grid is Monday–Friday and wraps title and instructor onto at most 
   expect(instructor.props.ellipsizeMode).toBe('tail');
   expect(instructor.props.adjustsFontSizeToFit).toBe(true);
   expect(ui.getByText('성탄절').props.numberOfLines).toBe(1);
-  const flattenStyle = (style: unknown) => (Array.isArray(style) ? style.flat(5) : [style]).filter((item): item is Record<string, unknown> => !!item && typeof item === 'object');
-  const titleStyle = flattenStyle(title.props.style).find((item) => item.fontWeight === '700');
-  const instructorStyle = flattenStyle(instructor.props.style).find((item) => item.fontWeight === '500');
+  // Assert the final React Native style after the shared typography and local overrides merge.
+  const titleStyle = StyleSheet.flatten(title.props.style);
+  const instructorStyle = StyleSheet.flatten(instructor.props.style);
   expect(titleStyle).toMatchObject({ fontSize: 12, fontWeight: '700', color: '#111827' });
   expect(instructorStyle).toMatchObject({ fontSize: 11.5, fontWeight: '500', color: '#4B5563' });
   const titleSize = Number(titleStyle?.fontSize);
