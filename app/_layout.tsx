@@ -1,3 +1,5 @@
+import { useFonts } from 'expo-font';
+import { FontReady } from '../src/design-system/fontFaces';
 import { ClipboardFeedback } from '../src/features/clipboard/ClipboardFeedback';
 import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments } from 'expo-router';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -80,9 +82,16 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 }
 
 export default function RootLayout() {
+  const [loaded] = useFonts({
+    'Pretendard-Regular': require('../assets/fonts/pretendard/Pretendard-Regular.otf'),
+    'Pretendard-Medium': require('../assets/fonts/pretendard/Pretendard-Medium.otf'),
+    'Pretendard-SemiBold': require('../assets/fonts/pretendard/Pretendard-SemiBold.otf'),
+    'Pretendard-Bold': require('../assets/fonts/pretendard/Pretendard-Bold.otf'),
+  });
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+        <FontReady.Provider value={loaded}>
         <DesignSystemProvider>
           <AppUpdateHost />
           <QueryClientProvider client={queryClient}>
@@ -103,6 +112,7 @@ export default function RootLayout() {
           </QueryClientProvider>
           <ClipboardFeedback />
         </DesignSystemProvider>
+        </FontReady.Provider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

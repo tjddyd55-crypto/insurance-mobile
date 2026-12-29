@@ -88,8 +88,9 @@ export function Button({
             variant="button"
             style={{
               color: contentColor,
-              fontWeight:
-                variant === 'actionEmphasis' || variant === 'primary' ? '700' : '600',
+              fontWeight: '600',
+              textAlign: 'center',
+              flexShrink: 1,
             }}
             numberOfLines={labelNumberOfLines}
           >
