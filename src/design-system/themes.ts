@@ -126,7 +126,7 @@ function createTypography(colors: SemanticColors) {
     display: {
       fontSize: typeScale.display,
       lineHeight: lineHeight.display,
-      fontWeight: fontWeight.extraBold,
+      fontWeight: fontWeight.bold,
       color: colors.text,
     },
     title: {
@@ -174,7 +174,7 @@ function createTypography(colors: SemanticColors) {
     body: {
       fontSize: typeScale.body,
       lineHeight: lineHeight.body,
-      fontWeight: fontWeight.regular,
+      fontWeight: fontWeight.medium,
       color: colors.text,
     },
     bodyStrong: {
@@ -186,7 +186,7 @@ function createTypography(colors: SemanticColors) {
     label: {
       fontSize: typeScale.label,
       lineHeight: lineHeight.label,
-      fontWeight: fontWeight.semibold,
+      fontWeight: fontWeight.regular,
       color: colors.textSecondary,
     },
     caption: {

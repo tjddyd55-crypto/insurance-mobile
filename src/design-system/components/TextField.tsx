@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { FontReady, faceFor } from '../fontFaces';
+import { useContext, useMemo, useState } from 'react';
 import {
   StyleSheet,
   TextInput as NativeTextInput,
@@ -42,6 +43,7 @@ export function TextField({
   editable = true,
   ...rest
 }: TextFieldProps) {
+  const ready = useContext(FontReady);
   const theme = useAppTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const [focused, setFocused] = useState(false);
@@ -56,7 +58,7 @@ export function TextField({
   return (
     <View style={[styles.wrap, containerStyle]}>
       {label ? (
-        <AppText variant="body" color="textSecondary">
+        <AppText variant="label" color="textSecondary">
           {label}
           {required ? <AppText color="danger"> *</AppText> : null}
         </AppText>
@@ -71,6 +73,7 @@ export function TextField({
         maxLength={resolvedMaxLength}
         style={[
           styles.input,
+          ready ? faceFor('500') : null,
           rest.multiline && styles.multiline,
           focused && styles.inputFocused,
           error && styles.inputError,
@@ -103,7 +106,7 @@ export function TextField({
 
 function createStyles(theme: AppTheme) {
   return StyleSheet.create({
-    wrap: { gap: theme.spacing.xs },
+    wrap: { gap: theme.spacing.sm },
     input: {
       minHeight: theme.controlSize.md,
       borderWidth: 1,
@@ -113,9 +116,10 @@ function createStyles(theme: AppTheme) {
       backgroundColor: theme.colors.inputBackground,
       color: theme.colors.text,
       fontSize: theme.typography.body.fontSize,
-      lineHeight: theme.typography.body.lineHeight,
+      textAlignVertical: 'center',
+      paddingVertical: theme.spacing.xs,
     },
-    inputFocused: { borderColor: theme.colors.inputFocusBorder, borderWidth: 2 },
+    inputFocused: { borderColor: theme.colors.inputFocusBorder },
     inputError: { borderColor: theme.colors.danger },
     inputDisabled: { backgroundColor: theme.colors.disabledBackground, color: theme.colors.textDisabled },
     multiline: {

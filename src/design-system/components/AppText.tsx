@@ -1,4 +1,6 @@
-import { Text, type TextProps, type TextStyle } from 'react-native';
+import { useContext } from 'react';
+import { FontReady, faceFor } from '../fontFaces';
+import { StyleSheet, Text, type TextProps, type TextStyle } from 'react-native';
 
 import { useAppTheme } from '../DesignSystemProvider';
 import type { SemanticColors } from '../themes';
@@ -35,6 +37,9 @@ export function AppText({
   ...rest
 }: AppTextProps) {
   const theme = useAppTheme();
+  const ready = useContext(FontReady);
+  const override = StyleSheet.flatten(style);
+  const weight = override?.fontWeight ?? theme.typography[variant].fontWeight;
   return (
     <Text
       style={[
@@ -42,6 +47,7 @@ export function AppText({
         color ? { color: theme.colors[color] } : null,
         align ? { textAlign: align } : null,
         style,
+        ready && !override?.fontFamily ? faceFor(weight) : null,
       ]}
       {...rest}
     />
