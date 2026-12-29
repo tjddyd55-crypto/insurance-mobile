@@ -1,4 +1,4 @@
-import { faceFor } from './fontFaces';
+import { faceFor } from '../fontFaces';
 
 describe('embedded UI fonts', () => {
   it('selects real faces and avoids double bold', () => {
