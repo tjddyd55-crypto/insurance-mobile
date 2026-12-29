@@ -217,7 +217,7 @@ function createTypography(colors: SemanticColors) {
     button: {
       fontSize: typeScale.body,
       lineHeight: lineHeight.body,
-      fontWeight: fontWeight.extraBold,
+      fontWeight: fontWeight.semibold,
     },
   } as const satisfies Record<string, TextStyle>;
 }
