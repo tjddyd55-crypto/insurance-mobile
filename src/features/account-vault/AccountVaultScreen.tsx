@@ -4,6 +4,8 @@ import * as Clipboard from '../clipboard/copyFeedback';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useAuth } from '../../auth/AuthProvider';
+import { directoryScope } from '../insurance-contacts/useCompanyDirectory';
+import { getInsurerSites } from '../insurer-sites/insurerSitesApi';
 import { AppHeader } from '../../components/AppHeader';
 import { CopyIconButton } from '../../components/CopyIconButton';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -27,6 +29,8 @@ import {
   getAccountVault,
   updateAccountVaultRow,
 } from './accountVaultApi';
+import { AccountVaultCompanyHeading } from './AccountVaultCompanyHeading';
+import { resolveAccountVaultInsurerLogoUrl } from './accountVaultInsurerLogo';
 import type { AccountCategory, AccountVaultRow } from './types';
 
 const QUERY_KEY = ['account-vault'] as const;
@@ -37,11 +41,21 @@ const TABS: { id: AccountCategory; label: string }[] = [
 ];
 
 export function AccountVaultScreen() {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const queryClient = useQueryClient();
   const theme = useAppTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const [category, setCategory] = useState<AccountCategory>('LIFE');
+  const scope = directoryScope(user);
+  const insurerLogoCategory =
+    category === 'LIFE' ? 'life' : category === 'NON_LIFE' ? 'non_life' : null;
+  const insurerSitesQuery = useQuery({
+    queryKey: ['insurer-sites', insurerLogoCategory, ...scope],
+    queryFn: () => getInsurerSites(token, insurerLogoCategory!),
+    enabled: Boolean(token) && insurerLogoCategory !== null,
+    staleTime: 120_000,
+  });
+  const insurerSites = insurerSitesQuery.data;
   const [addOpen, setAddOpen] = useState(false);
   const [deleting, setDeleting] = useState<AccountVaultRow | null>(null);
   const [message, setMessage] = useState('');
@@ -128,6 +142,15 @@ export function AccountVaultScreen() {
               key={row.id}
               row={row}
               token={token}
+              logoUrl={
+                insurerLogoCategory
+                  ? resolveAccountVaultInsurerLogoUrl(
+                      row.companyName,
+                      insurerSites ?? [],
+                      insurerLogoCategory,
+                    )
+                  : null
+              }
               onCopy={(value, label) => void copy(value, label)}
               onDelete={() => setDeleting(row)}
               styles={styles}
@@ -160,12 +183,14 @@ export function AccountVaultScreen() {
 function AccountCard({
   row,
   token,
+  logoUrl,
   onCopy,
   onDelete,
   styles,
 }: {
   row: AccountVaultRow;
   token: string | null;
+  logoUrl: string | null;
   onCopy: (value: string, label: string) => void;
   onDelete: () => void;
   styles: ReturnType<typeof createStyles>;
@@ -185,7 +210,7 @@ function AccountCard({
   return (
     <Card variant="outlined">
       <Stack gap="sm">
-        <AppText variant="heading">{row.companyName}</AppText>
+        <AccountVaultCompanyHeading name={row.companyName} logoUrl={logoUrl} />
         <AppText variant="body" color="textSecondary">아이디</AppText>
         <Inline align="center" gap="sm">
           <TextField
