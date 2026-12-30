@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useAuth } from '../../auth/AuthProvider';
@@ -41,7 +41,8 @@ export function CoverageTemplateSimulationListScreen({ templateId }: Props) {
 
   const templateQuery = useQuery({
     queryKey: [...coverageQueryKey(userId), 'template', templateId],
-    queryFn: () => getConsultation(consultationStorage, userId, templateId),
+    queryFn: () =>
+      getConsultation(consultationStorage, userId, templateId, { preferTemplateForBareId: true }),
     enabled: Boolean(userId && templateId),
   });
 
@@ -57,8 +58,19 @@ export function CoverageTemplateSimulationListScreen({ templateId }: Props) {
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: coverageQueryKey(userId) });
-    await listQuery.refetch();
+    await Promise.all([templateQuery.refetch(), listQuery.refetch()]);
   };
+
+  const refetchTemplate = templateQuery.refetch;
+  const refetchTemplateSimulations = listQuery.refetch;
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!userId || !templateId) return;
+      void refetchTemplate();
+      void refetchTemplateSimulations();
+    }, [refetchTemplate, refetchTemplateSimulations, templateId, userId]),
+  );
 
   const rows = useMemo(() => listQuery.data ?? [], [listQuery.data]);
 
@@ -103,6 +115,9 @@ export function CoverageTemplateSimulationListScreen({ templateId }: Props) {
       <CoverageSimulatorHeader title={title} onBack={() => router.replace(COVERAGE_SIMULATION_HOME as never)} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <CoverageCustomerBar />
+        {templateQuery.isError || listQuery.isError ? (
+          <Text style={styles.notice}>목록을 불러오지 못했습니다.</Text>
+        ) : null}
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
         <CoveragePrimaryButton label="+ 새 시뮬레이션 만들기" disabled={busy || !template} onPress={() => void createNewSimulation()} />
         <Text style={styles.heading}>저장된 시뮬레이션</Text>

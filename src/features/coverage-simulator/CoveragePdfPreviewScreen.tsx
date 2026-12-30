@@ -15,6 +15,7 @@ import { CoveragePdfPreviewZoomSurface } from './CoveragePdfPreviewZoomSurface';
 import { CoverageTimeline } from './CoverageTimeline';
 import { getConsultation } from './consultationRepository';
 import { consultationStorage } from './consultationStorage';
+import { getCoverageDraft } from './coverageDraftStore';
 import {
   calculateScenarioPeriodTotals,
   calculateScenarioTotals,
@@ -37,7 +38,8 @@ export function CoveragePdfPreviewScreen({ scenarioId }: { scenarioId: string })
   const userId = user?.id ?? '';
   const query = useQuery({
     queryKey: [...coverageQueryKey(userId), scenarioId],
-    queryFn: () => getConsultation(consultationStorage, userId, scenarioId),
+    queryFn: async () =>
+      (await getConsultation(consultationStorage, userId, scenarioId)) ?? getCoverageDraft(scenarioId),
     enabled: Boolean(userId && scenarioId),
   });
   const [notice, setNotice] = useState('');
