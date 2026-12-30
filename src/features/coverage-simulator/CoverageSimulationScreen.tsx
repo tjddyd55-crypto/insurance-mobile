@@ -132,6 +132,7 @@ export function CoverageSimulationScreen({ scenarioId }: { scenarioId: string })
   const scenarioRef = useRef<CoverageScenario | null>(null);
   const persistChainRef = useRef(Promise.resolve());
   const persistRevisionRef = useRef(0);
+  const lastPersistedRevisionRef = useRef(0);
   const scrollRef = useRef<ScrollView>(null);
   const scrollYOffsetRef = useRef(0);
   const keyboardInsetRef = useRef(0);
@@ -235,7 +236,13 @@ export function CoverageSimulationScreen({ scenarioId }: { scenarioId: string })
     const incoming = consultationMatchesRouteScenario(scenarioId, query.data) ? query.data : null;
     if (!incoming) return;
     const local = scenarioRef.current;
-    if (!local || local.id !== incoming.id || incoming.updatedAt > local.updatedAt) {
+    if (!local || local.id !== incoming.id) {
+      scenarioRef.current = incoming;
+      return;
+    }
+    const localAheadOfLastPersist =
+      persistRevisionRef.current > lastPersistedRevisionRef.current;
+    if (incoming.updatedAt > local.updatedAt && !localAheadOfLastPersist) {
       scenarioRef.current = incoming;
     }
   }, [query.data, scenarioId]);
@@ -252,7 +259,10 @@ export function CoverageSimulationScreen({ scenarioId }: { scenarioId: string })
       setNotice('');
       try {
         const saved = await saveConsultation(consultationStorage, userId, next);
-        scenarioRef.current = saved;
+        if (persistRevisionRef.current === revision) {
+          scenarioRef.current = saved;
+          lastPersistedRevisionRef.current = revision;
+        }
         await queryClient.invalidateQueries({ queryKey: coverageQueryKey(userId) });
         if (persistRevisionRef.current !== revision && scenarioRef.current) {
           queryClient.setQueryData([...coverageQueryKey(userId), scenarioId], scenarioRef.current);
