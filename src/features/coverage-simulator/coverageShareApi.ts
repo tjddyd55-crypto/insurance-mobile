@@ -1,4 +1,5 @@
 import { ApiError, apiRequest } from '../../api/client';
+import { stripCoverageConsultationIdForServer } from './coverageServerIds';
 import {
   COVERAGE_SHARE_MAX_SNAPSHOT_CHARS,
   coverageShareSnapshotChars,
@@ -34,7 +35,8 @@ function requireToken(token: string | null): string {
 }
 
 export function coverageConsultationSharesPath(consultationId: string): string {
-  return `/api/coverage-simulator/consultations/${encodeURIComponent(consultationId)}/shares`;
+  const serverId = stripCoverageConsultationIdForServer(consultationId);
+  return `/api/coverage-simulator/consultations/${encodeURIComponent(serverId)}/shares`;
 }
 
 export function coverageShareRevokePath(shareId: string): string {

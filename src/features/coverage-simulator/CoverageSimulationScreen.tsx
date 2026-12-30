@@ -46,7 +46,11 @@ import {
 import { savedCustomerChipFromPickerRow } from './coverageEditorPresentation';
 import { toCoverageCustomerPickerRow } from './coverageCustomerPickerPresentation';
 import { getCustomer } from '../customers/customersApi';
-import { getConsultation, saveConsultation } from './consultationRepository';
+import {
+  consultationMatchesRouteScenario,
+  getConsultation,
+  saveConsultation,
+} from './consultationRepository';
 import { consultationStorage } from './consultationStorage';
 import { calculateScenarioPeriodTotals, calculateScenarioTotals, sortItems } from './coverageAnalysis';
 import {
@@ -97,7 +101,10 @@ export function CoverageSimulationScreen({ scenarioId }: { scenarioId: string })
       (await getConsultation(consultationStorage, userId, scenarioId)) ?? getCoverageDraft(scenarioId),
     enabled: Boolean(userId && scenarioId),
   });
-  const savedCustomer = query.data?.id === scenarioId ? savedSimulationCustomer(query.data) : null;
+  const routeMatchedScenario = consultationMatchesRouteScenario(scenarioId, query.data)
+    ? query.data
+    : null;
+  const savedCustomer = routeMatchedScenario ? savedSimulationCustomer(routeMatchedScenario) : null;
   const savedCustomerId = savedCustomer?.id ?? null;
   const savedCustomerName = savedCustomer?.name ?? null;
   const savedCustomerNumericId = savedCustomerId ? coverageCustomerNumericId(savedCustomerId) : null;
@@ -125,6 +132,7 @@ export function CoverageSimulationScreen({ scenarioId }: { scenarioId: string })
   const scenarioRef = useRef<CoverageScenario | null>(null);
   const persistChainRef = useRef(Promise.resolve());
   const persistRevisionRef = useRef(0);
+  const lastPersistedRevisionRef = useRef(0);
   const scrollRef = useRef<ScrollView>(null);
   const scrollYOffsetRef = useRef(0);
   const keyboardInsetRef = useRef(0);
@@ -157,7 +165,7 @@ export function CoverageSimulationScreen({ scenarioId }: { scenarioId: string })
 
   useEffect(() => {
     const loaded = query.data;
-    if (!loaded || loaded.id !== scenarioId || customerChanged) return;
+    if (!loaded || !consultationMatchesRouteScenario(scenarioId, loaded) || customerChanged) return;
     const saved = savedSimulationCustomer(loaded);
     if (!saved) return;
     customer.hydrateCustomer(hydrateCoverageCustomer(customer, saved));
@@ -225,10 +233,16 @@ export function CoverageSimulationScreen({ scenarioId }: { scenarioId: string })
   const scenario = query.data;
 
   useEffect(() => {
-    const incoming = query.data?.id === scenarioId ? query.data : null;
+    const incoming = consultationMatchesRouteScenario(scenarioId, query.data) ? query.data : null;
     if (!incoming) return;
     const local = scenarioRef.current;
-    if (!local || local.id !== incoming.id || incoming.updatedAt > local.updatedAt) {
+    if (!local || local.id !== incoming.id) {
+      scenarioRef.current = incoming;
+      return;
+    }
+    const localAheadOfLastPersist =
+      persistRevisionRef.current > lastPersistedRevisionRef.current;
+    if (incoming.updatedAt > local.updatedAt && !localAheadOfLastPersist) {
       scenarioRef.current = incoming;
     }
   }, [query.data, scenarioId]);
@@ -244,10 +258,16 @@ export function CoverageSimulationScreen({ scenarioId }: { scenarioId: string })
     const task = persistChainRef.current.then(async () => {
       setNotice('');
       try {
-        await saveConsultation(consultationStorage, userId, next);
+        const saved = await saveConsultation(consultationStorage, userId, next);
+        if (persistRevisionRef.current === revision) {
+          scenarioRef.current = saved;
+          lastPersistedRevisionRef.current = revision;
+        }
         await queryClient.invalidateQueries({ queryKey: coverageQueryKey(userId) });
         if (persistRevisionRef.current !== revision && scenarioRef.current) {
           queryClient.setQueryData([...coverageQueryKey(userId), scenarioId], scenarioRef.current);
+        } else {
+          queryClient.setQueryData([...coverageQueryKey(userId), scenarioId], saved);
         }
       } catch {
         setNotice('보장 분석을 저장하지 못했습니다.');

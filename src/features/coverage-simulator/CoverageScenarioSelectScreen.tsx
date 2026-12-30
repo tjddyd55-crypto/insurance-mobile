@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useAuth } from '../../auth/AuthProvider';
@@ -41,6 +41,17 @@ export function CoverageScenarioSelectScreen() {
     enabled: Boolean(userId),
   });
 
+  const refetchScenarioLibrary = scenarioQuery.refetch;
+  const refetchHomeSimulations = simulationQuery.refetch;
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!userId) return;
+      void refetchScenarioLibrary();
+      void refetchHomeSimulations();
+    }, [refetchHomeSimulations, refetchScenarioLibrary, userId]),
+  );
+
   const refreshAll = async () => {
     await queryClient.invalidateQueries({ queryKey: coverageQueryKey(userId) });
     await Promise.all([scenarioQuery.refetch(), simulationQuery.refetch()]);
@@ -51,15 +62,20 @@ export function CoverageScenarioSelectScreen() {
     if (!scenario || !userId) return;
     setBusy(true);
     try {
-      await saveConsultation(consultationStorage, userId, scenario);
+      const saved = await saveConsultation(consultationStorage, userId, scenario);
       setAddOpen(false);
       setNewTitle('');
       await refreshAll();
-      router.push(coverageScenarioEditorPath(scenario.id) as never);
+      router.push(coverageScenarioEditorPath(saved.id) as never);
     } finally {
       setBusy(false);
     }
   };
+
+  const listLoadError =
+    scenarioQuery.isError || simulationQuery.isError
+      ? '목록을 불러오지 못했습니다.'
+      : null;
 
   return (
     <CoverageSimulatorScreen>
@@ -71,6 +87,12 @@ export function CoverageScenarioSelectScreen() {
           <Text style={styles.sectionTitle}>시나리오</Text>
           <CoveragePrimaryButton label="+ 시나리오 추가" onPress={() => setAddOpen(true)} />
         </View>
+        {listLoadError ? (
+          <View style={styles.loadErrorRow}>
+            <Text style={styles.loadError}>{listLoadError}</Text>
+            <CoveragePrimaryButton label="다시 시도" onPress={() => void refreshAll()} />
+          </View>
+        ) : null}
         <ScenarioLibraryCrudPanel rows={scenarioQuery.data ?? []} onRefresh={refreshAll} />
 
         <Text style={[styles.sectionTitle, styles.simulationHeading]}>저장된 시뮬레이션</Text>
@@ -122,4 +144,6 @@ const styles = StyleSheet.create({
   sectionHeader: { marginTop: 8, marginBottom: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   simulationHeading: { marginTop: 20, marginBottom: 8 },
   cta: { marginTop: 16 },
+  loadErrorRow: { gap: 8, marginBottom: 8 },
+  loadError: { color: theme.primary, fontSize: 13 },
 });

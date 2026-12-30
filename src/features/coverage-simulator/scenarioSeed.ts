@@ -1,6 +1,4 @@
-import { normalizeConsultation } from './scenarioEdits';
 import { createScenarioFromTemplate } from './templates';
-import type { ConsultationStoragePort } from './consultationRepository';
 import type { CoverageScenario, DiseaseType } from './types';
 
 /** Idempotent seed identity — canonical code only for initial insert, not immutability. */
@@ -33,30 +31,6 @@ export function buildSeedScenario(diseaseType: DiseaseType): CoverageScenario | 
     customerNameSnapshot: null,
     customerName: undefined,
   };
-}
-
-/** Missing seed scenarios only — never overwrite existing user data. */
-export async function ensureSeedScenarios(
-  storage: ConsultationStoragePort,
-  userId: string,
-): Promise<void> {
-  const rows = (await storage.read(userId)).map((row) => normalizeConsultation(row));
-  const existingKeys = new Set(
-    rows.filter((row) => row.seedKey).map((row) => row.seedKey as string),
-  );
-  let changed = false;
-  for (const diseaseType of SEED_DISEASE_ORDER) {
-    const key = diseaseType === 'custom' ? 'seed:custom' : SEED_SCENARIO_KEYS[diseaseType];
-    if (existingKeys.has(key)) continue;
-    const seed = buildSeedScenario(diseaseType);
-    if (!seed) continue;
-    rows.unshift(seed);
-    existingKeys.add(key);
-    changed = true;
-  }
-  if (changed) {
-    await storage.write(userId, rows);
-  }
 }
 
 export function scenarioLibrarySortIndex(row: CoverageScenario): number {

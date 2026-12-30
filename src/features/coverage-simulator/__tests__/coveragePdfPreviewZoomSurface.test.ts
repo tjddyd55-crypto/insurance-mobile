@@ -31,6 +31,15 @@ describe('CoveragePdfPreviewZoomSurface', () => {
     expect(src).toMatch(/setDrawerSwipe\(navigation, true\)/);
   });
 
+  it('loads saved consultation or local draft for pdf preview', () => {
+    const src = fs.readFileSync(
+      path.join(__dirname, '../CoveragePdfPreviewScreen.tsx'),
+      'utf8',
+    );
+    expect(src).toMatch(/getConsultation/);
+    expect(src).toMatch(/getCoverageDraft/);
+  });
+
   it('removes pdf save placeholder from preview screen', () => {
     const src = fs.readFileSync(
       path.join(__dirname, '../CoveragePdfPreviewScreen.tsx'),

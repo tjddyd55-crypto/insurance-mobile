@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useAuth } from '../../auth/AuthProvider';
@@ -73,6 +73,15 @@ function DiseaseList({ diseaseType, onBack }: { diseaseType: DiseaseType; onBack
     queryFn: () => listConsultationSummaries(consultationStorage, userId, diseaseType, customer.id),
     enabled: Boolean(userId),
   });
+
+  const refetchList = query.refetch;
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!userId) return;
+      void refetchList();
+    }, [refetchList, userId]),
+  );
   const [menuRow, setMenuRow] = useState<SavedScenarioSummary | null>(null);
   const [renameRow, setRenameRow] = useState<SavedScenarioSummary | null>(null);
   const [renameTitle, setRenameTitle] = useState('');
@@ -93,6 +102,7 @@ function DiseaseList({ diseaseType, onBack }: { diseaseType: DiseaseType; onBack
       <ScrollView contentContainerStyle={styles.content}>
         <CoverageCustomerBar />
         <Text style={styles.heading}>저장된 시뮬레이션</Text>
+        {query.isError ? <Text style={styles.error}>목록을 불러오지 못했습니다.</Text> : null}
         {notice ? <Text style={styles.error}>{notice}</Text> : null}
         {!query.isLoading && !(query.data ?? []).length ? <Text style={styles.muted}>저장된 시뮬레이션이 없습니다.</Text> : null}
         {(query.data ?? []).map((row) => (
@@ -226,6 +236,15 @@ export function CoverageSavedScreen() {
     queryFn: () => listConsultationSummaries(consultationStorage, userId),
     enabled: Boolean(userId),
   });
+
+  const refetchSaved = query.refetch;
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!userId) return;
+      void refetchSaved();
+    }, [refetchSaved, userId]),
+  );
   const rows = useMemo(
     () => filterSavedByDisease(filterSavedByCustomer(query.data ?? [], customerFilter), diseaseFilter),
     [customerFilter, diseaseFilter, query.data],
@@ -237,6 +256,7 @@ export function CoverageSavedScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <FilterRow options={CUSTOMER_FILTERS} selected={customerFilter} onSelect={setCustomerFilter} />
         <FilterRow options={DISEASE_FILTERS} selected={diseaseFilter} onSelect={setDiseaseFilter} />
+        {query.isError ? <Text style={styles.error}>목록을 불러오지 못했습니다.</Text> : null}
         <SavedScenarioCrudPanel rows={rows} emptyLabel="저장된 상담이 없습니다." onRefresh={async () => { await query.refetch(); }} />
       </ScrollView>
     </CoverageSimulatorScreen>

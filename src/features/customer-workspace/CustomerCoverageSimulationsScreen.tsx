@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 
 import { useAuth } from "../../auth/AuthProvider";
@@ -61,6 +61,17 @@ export function CustomerCoverageSimulationsScreen({ customerId }: Props) {
     enabled: Boolean(userId && scenarioPickerOpen),
   });
 
+  const refetchCustomerSimulations = listQuery.refetch;
+  const refetchScenarioLibrary = scenariosQuery.refetch;
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!userId) return;
+      void refetchCustomerSimulations();
+      void refetchScenarioLibrary();
+    }, [refetchCustomerSimulations, refetchScenarioLibrary, userId]),
+  );
+
   const openSimulation = (simulationId: string) => {
     router.push(
       `/customer-consulting/coverage-simulation/scenarios/${simulationId}?fromCustomerId=${customerIdStr}` as never,
@@ -105,6 +116,11 @@ export function CustomerCoverageSimulationsScreen({ customerId }: Props) {
             onPress={() => setScenarioPickerOpen(true)}
             testID="customer-coverage-simulations-add"
           />
+          {listQuery.isError ? (
+            <AppText variant="body" color="textSecondary">
+              목록을 불러오지 못했습니다.
+            </AppText>
+          ) : null}
           {listQuery.isLoading ? (
             <AppText variant="body">불러오는 중…</AppText>
           ) : null}

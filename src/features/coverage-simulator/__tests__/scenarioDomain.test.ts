@@ -1,19 +1,12 @@
-import { createMemoryConsultationStorage } from '../consultationStorage';
-import {
-  deleteConsultation,
-  listConsultationSummaries,
-  listConsultationsByTemplateId,
-  listScenarioLibrary,
-  saveConsultation,
-} from '../consultationRepository';
-import { buildSeedScenario, ensureSeedScenarios } from '../scenarioSeed';
+import { buildSeedScenario } from '../scenarioSeed';
 import {
   createSimulationFromScenario,
   createUserScenario,
+  duplicateScenario,
   isScenarioRecord,
   isSimulationRecord,
   renameScenario,
- duplicateScenario } from '../scenarioEdits';
+} from '../scenarioEdits';
 
 describe('coverage scenario domain', () => {
   it('treats seed scenarios as normal editable scenario records', () => {
@@ -34,38 +27,12 @@ describe('coverage scenario domain', () => {
     expect(isSimulationRecord(scenario!)).toBe(false);
   });
 
-  it('lists simulations filtered by templateId', async () => {
-    const storage = createMemoryConsultationStorage();
+  it('creates simulations as deep copies linked to template id', () => {
     const seed = buildSeedScenario('cancer')!;
-    await saveConsultation(storage, 'user-1', seed);
-    const simulation = createSimulationFromScenario(seed, { id: 'c1', name: '박성현' });
-    await saveConsultation(storage, 'user-1', simulation);
-    const rows = await listConsultationsByTemplateId(storage, 'user-1', seed.id);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.id).toBe(simulation.id);
-  });
-
-  it('creates simulations as deep copies linked to template id', async () => {
-    const storage = createMemoryConsultationStorage();
-    const seed = buildSeedScenario('cancer')!;
-    await saveConsultation(storage, 'user-1', seed);
-    const simulation = createSimulationFromScenario(seed, { id: 'c1', name: '박성현' });
-    await saveConsultation(storage, 'user-1', simulation);
-    await deleteConsultation(storage, 'user-1', seed.id);
-    const remaining = await listConsultationSummaries(storage, 'user-1');
-    expect(remaining).toHaveLength(1);
-    expect(remaining[0]?.id).toBe(simulation.id);
-  });
-
-  it('seeds scenarios only when missing seedKey', async () => {
-    const storage = createMemoryConsultationStorage();
-    await ensureSeedScenarios(storage, 'user-1');
-    const first = await listScenarioLibrary(storage, 'user-1');
-    expect(first.length).toBeGreaterThanOrEqual(6);
-    const renamed = renameScenario(first[0]!, '사용자 수정 seed');
-    await saveConsultation(storage, 'user-1', renamed!);
-    await ensureSeedScenarios(storage, 'user-1');
-    const after = await listScenarioLibrary(storage, 'user-1');
-    expect(after.find((row) => row.id === first[0]!.id)?.title).toBe('사용자 수정 seed');
+    const template = { ...seed, id: 'scenario:1', recordType: 'scenario' as const };
+    const simulation = createSimulationFromScenario(template, { id: 'c1', name: '박성현' });
+    expect(simulation.templateId).toBe('scenario:1');
+    expect(isSimulationRecord(simulation)).toBe(true);
+    expect(simulation.items).not.toBe(template.items);
   });
 });
