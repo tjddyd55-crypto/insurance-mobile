@@ -77,9 +77,22 @@ test("preview is separate from selection", () => {
       checked={false} alreadyAttached={false} selectionDisabled={false}
       onToggle={onToggle} onPreview={onPreview} />,
   );
-  fireEvent.press(screen.getByRole("button", { name: "미리보기.pdf 미리보기" }));
+  expect(screen.getByText("보기")).toBeTruthy();
+  fireEvent.press(screen.getByRole("button", { name: "미리보기.pdf 보기" }));
   expect(onPreview).toHaveBeenCalledTimes(1);
   expect(onToggle).not.toHaveBeenCalled();
+});
+
+test("file name allows up to three lines with middle ellipsis", () => {
+  const longName = "2026년_건강검진_결과_및_추가_서류_전체_본_스캔_최종본.pdf";
+  const screen = mount(
+    <CustomerAppAttachmentFileRow file={{ id: 6, fileName: longName, contentType: "application/pdf" }}
+      checked={false} alreadyAttached={false} selectionDisabled={false}
+      onToggle={jest.fn()} onPreview={jest.fn()} />,
+  );
+  const fileName = screen.getByText(longName);
+  expect(fileName.props.numberOfLines).toBe(3);
+  expect(fileName.props.ellipsizeMode).toBe("middle");
 });
 
 test("preview is offered only for PDF and images", () => {
@@ -91,5 +104,5 @@ test("preview is offered only for PDF and images", () => {
       checked={false} alreadyAttached={false} selectionDisabled={false}
       onToggle={jest.fn()} onPreview={jest.fn()} />,
   );
-  expect(screen.queryByRole("button", { name: /미리보기/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /보기/ })).toBeNull();
 });

@@ -1,7 +1,14 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
-import { AppText, Button, Inline, Stack, useAppTheme } from "../../design-system";
+import {
+  AppText,
+  Inline,
+  Stack,
+  resolveButtonContentColor,
+  resolveButtonSurfaceStyle,
+  useAppTheme,
+} from "../../design-system";
 import type { AppTheme } from "../../design-system/themes";
 
 import { claimFileTypeLabel, formatClaimFileSize } from "./claimsModel";
@@ -44,6 +51,8 @@ export function CustomerAppAttachmentFileRow({
   const typeLabel = claimFileTypeLabel(file.contentType);
   const sizeLabel = typeof file.fileSize === "number" ? formatClaimFileSize(file.fileSize) : null;
   const checkboxLabel = customerAppAttachmentCheckboxLabel(file.fileName, alreadyAttached);
+  const previewSurface = resolveButtonSurfaceStyle(theme, "secondary");
+  const previewLabelColor = resolveButtonContentColor(theme, "secondary");
 
   const toggle = () => {
     if (toggleDisabled) return;
@@ -51,7 +60,7 @@ export function CustomerAppAttachmentFileRow({
   };
 
   return (
-    <Inline align="center" gap="sm" style={styles.row}>
+    <Inline align="center" gap="xs" style={styles.row}>
       <Pressable
         accessibilityRole="checkbox"
         accessibilityLabel={checkboxLabel}
@@ -64,11 +73,11 @@ export function CustomerAppAttachmentFileRow({
           {isChecked ? <AppText variant="caption" style={styles.checkMark}>✓</AppText> : null}
         </View>
         <Stack gap="xxs" style={styles.labelStack}>
-          <AppText variant="body" numberOfLines={2} style={styles.fileName}>
+          <AppText variant="bodyStrong" numberOfLines={3} ellipsizeMode="middle" style={styles.fileName}>
             {file.fileName}
           </AppText>
-          <Inline gap="xs" align="center">
-            <AppText variant="caption" color="textSecondary">
+          <Inline gap="xxs" align="center" style={styles.metaRow}>
+            <AppText variant="caption" color="textSecondary" numberOfLines={1} style={styles.metaText}>
               {typeLabel}
               {sizeLabel ? ` · ${sizeLabel}` : ""}
             </AppText>
@@ -81,15 +90,27 @@ export function CustomerAppAttachmentFileRow({
         </Stack>
       </Pressable>
       {showPreview ? (
-        <Button
-          label="미리보기"
-          size="sm"
-          variant="secondary"
-          accessibilityLabel={`${file.fileName} 미리보기`}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${file.fileName} 보기`}
+          accessibilityState={{ disabled: selectionDisabled }}
           disabled={selectionDisabled}
+          hitSlop={theme.interaction.compactHitSlop}
           onPress={onPreview}
-          style={styles.previewButton}
-        />
+          style={({ pressed }) => [
+            styles.previewButton,
+            {
+              backgroundColor: previewSurface.backgroundColor,
+              borderColor: previewSurface.borderColor,
+            },
+            pressed && !selectionDisabled ? styles.previewPressed : null,
+            selectionDisabled ? styles.previewDisabled : null,
+          ]}
+        >
+          <AppText variant="caption" style={[styles.previewLabel, { color: previewLabelColor }]}>
+            보기
+          </AppText>
+        </Pressable>
       ) : null}
     </Inline>
   );
@@ -102,7 +123,7 @@ function createStyles(theme: AppTheme) {
       flex: 1,
       flexDirection: "row",
       alignItems: "center",
-      gap: theme.spacing.sm,
+      gap: theme.spacing.xs,
       minWidth: 0,
     },
     checkbox: {
@@ -125,6 +146,21 @@ function createStyles(theme: AppTheme) {
     checkMark: { color: theme.colors.onPrimary, lineHeight: 14 },
     labelStack: { flex: 1, minWidth: 0 },
     fileName: { textAlign: "left" },
-    previewButton: { flexShrink: 0, paddingHorizontal: theme.spacing.sm },
+    metaRow: { flexShrink: 1, minWidth: 0, flexWrap: "wrap" },
+    metaText: { flexShrink: 1, minWidth: 0 },
+    previewButton: {
+      flexShrink: 0,
+      alignSelf: "center",
+      borderRadius: theme.radius.md,
+      borderWidth: 1,
+      paddingHorizontal: theme.spacing.xs,
+      paddingVertical: theme.spacing.xxs,
+      minWidth: 0,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    previewLabel: { fontWeight: "600", textAlign: "center" },
+    previewPressed: { opacity: theme.opacity.pressed },
+    previewDisabled: { opacity: theme.opacity.disabled },
   });
 }

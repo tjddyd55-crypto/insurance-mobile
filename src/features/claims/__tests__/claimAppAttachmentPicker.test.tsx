@@ -87,12 +87,12 @@ test("customer app attachment picker import and previews", async () => {
   expect(await ui.findByText("고객앱 청구 · 2026-12-01")).toBeTruthy();
   expect(ui.queryByText(/application\/pdf/)).toBeNull();
   expect(ui.queryByText(/image\/png/)).toBeNull();
-  fireEvent.press(ui.getByRole("button", { name: "고객A.pdf 미리보기" }));
+  fireEvent.press(ui.getByRole("button", { name: "고객A.pdf 보기" }));
   await waitFor(() => expect(downloadRemoteFile).toHaveBeenCalledWith(expect.objectContaining({
     url: "https://example.test/api/insurance-claim/customers/34/app-files/41",
     mimeType: "application/pdf",
   })));
-  fireEvent.press(ui.getByRole("button", { name: "고객사진.png 미리보기" }));
+  fireEvent.press(ui.getByRole("button", { name: "고객사진.png 보기" }));
   await waitFor(() => expect(downloadRemoteFile).toHaveBeenCalledWith(expect.objectContaining({
     url: "https://example.test/api/insurance-claim/customers/34/app-files/42",
     mimeType: "image/png",

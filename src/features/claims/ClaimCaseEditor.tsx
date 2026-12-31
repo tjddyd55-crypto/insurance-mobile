@@ -627,7 +627,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
             <Button label="PDF 파일 선택" variant="secondary" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("files")} />
             <Button label="고객앱 청구 첨부파일 가져오기" variant="secondary" disabled={!editable || !record.customerId || busy || drawing}
             onPress={() => setAppAttachmentPicker(open => !open)} />
-            {appAttachmentPicker ? <Card variant="outlined"><Stack gap="sm">
+            {appAttachmentPicker ? <Card variant="outlined" padding="sm"><Stack gap="sm">
             {appFiles.isPending ? <AppText>고객앱 청구 접수 내역을 불러오는 중…</AppText> : null}
             {appFiles.isError ? <Button label="첨부 목록 다시 불러오기" onPress={() => void appFiles.refetch()} /> : null}
             {appFiles.data && !appFiles.data.requests.some(item => item.files.length) ? <AppText>가져올 첨부파일이 없습니다.</AppText> : null}
