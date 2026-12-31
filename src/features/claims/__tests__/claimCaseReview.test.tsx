@@ -207,8 +207,8 @@ test("opens a fresh draft for attachments and reuses it for signing and PDF gene
   fireEvent.press(attachment);
   expect(await ui.findByText("test.pdf")).toBeTruthy();
   fireEvent.press(ui.getByRole("button", { name: "고객앱 청구 첨부파일 가져오기" }));
-  fireEvent.press(await ui.findByRole("checkbox", { name: "고객A.pdf · application/pdf" }));
-  fireEvent.press(ui.getByRole("checkbox", { name: "고객B.pdf · application/pdf" }));
+  fireEvent.press(await ui.findByRole("checkbox", { name: "고객A.pdf" }));
+  fireEvent.press(ui.getByRole("checkbox", { name: "고객B.pdf" }));
   fireEvent.press(ui.getByRole("button", { name: "선택 파일 2개 추가" }));
   expect(await ui.findByText("고객앱 파일 2개 추가")).toBeTruthy();
   expect(api).toHaveBeenCalledWith("/api/insurance-claim/cases/12/attachments/import-app",

@@ -21,6 +21,7 @@ import { formatCustomerPhone } from "../customers/customerModel";
 
 import { resolveClaimStrokeTargets, type PersonTarget, type SignatureStatus, type Signer } from "./claimStrokeTargets";
 import { ClaimSignaturePad } from "./ClaimSignaturePad";
+import { CustomerAppAttachmentFileRow } from "./CustomerAppAttachmentFileRow";
 import type { Attachment, ClaimCase, CommonData, Company, Request } from "./claimCaseApi";
 
 type Review = {
@@ -626,24 +627,27 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
             <Button label="PDF 파일 선택" variant="secondary" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("files")} />
             <Button label="고객앱 청구 첨부파일 가져오기" variant="secondary" disabled={!editable || !record.customerId || busy || drawing}
             onPress={() => setAppAttachmentPicker(open => !open)} />
-            {appAttachmentPicker ? <Card variant="outlined"><Stack gap="sm">
+            {appAttachmentPicker ? <Card variant="outlined" padding="sm"><Stack gap="sm">
             {appFiles.isPending ? <AppText>고객앱 청구 접수 내역을 불러오는 중…</AppText> : null}
             {appFiles.isError ? <Button label="첨부 목록 다시 불러오기" onPress={() => void appFiles.refetch()} /> : null}
             {appFiles.data && !appFiles.data.requests.some(item => item.files.length) ? <AppText>가져올 첨부파일이 없습니다.</AppText> : null}
             {appFiles.data?.requests.filter(item => item.files.length).map(item => <Stack key={item.id} gap="xs">
-              <AppText variant="label">{item.title || "고객앱 청구"} · {item.submittedAt?.slice(0, 10) ?? "접수일 없음"}</AppText>
+              <AppText variant="caption" color="textSecondary">
+                {item.title || "고객앱 청구"} · {item.submittedAt?.slice(0, 10) ?? "접수일 없음"}
+              </AppText>
               {item.files.map(file => {
                 const checked = appAttachmentIds.includes(file.id);
                 const alreadyAttached = attachments.some(existing => existing.customerFileId === file.id);
                 const url = `/api/insurance-claim/customers/${record.customerId}/app-files/${file.id}`;
-                return <Stack key={file.id} gap="xs">
-                  <ClaimChoice kind="checkbox" label={`${file.fileName} · ${file.contentType}${alreadyAttached ? " · 추가됨" : ""}`}
-                    checked={checked || alreadyAttached} disabled={busy || alreadyAttached}
-                    onPress={() => setAppAttachmentIds(previous => checked ? previous.filter(id => id !== file.id) : [...previous, file.id])} />
-                  {file.contentType === "application/pdf" ? <Button label="PDF 미리보기" size="sm" disabled={busy}
-                    onPress={() => openLocalPdf.mutate({ url })} /> : file.contentType.startsWith("image/") ?
-                    <Button label="사진 미리보기" size="sm" disabled={busy} onPress={() => imagePreview.mutate({ ...file, url })} /> : null}
-                </Stack>;
+                return (
+                  <CustomerAppAttachmentFileRow key={file.id} file={file} checked={checked} alreadyAttached={alreadyAttached}
+                    selectionDisabled={busy}
+                    onToggle={() => setAppAttachmentIds(previous => checked ? previous.filter(id => id !== file.id) : [...previous, file.id])}
+                    onPreview={() => {
+                      if (file.contentType === "application/pdf") openLocalPdf.mutate({ url });
+                      else if (file.contentType.startsWith("image/")) imagePreview.mutate({ ...file, url });
+                    }} />
+                );
               })}
             </Stack>)}
             <Button label={`선택 파일 ${appAttachmentIds.length}개 추가`} disabled={busy || !appAttachmentIds.length}
