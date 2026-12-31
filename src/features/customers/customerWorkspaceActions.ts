@@ -41,7 +41,7 @@ const CUSTOMER_WORKSPACE_ACTION_TEMPLATES: CustomerWorkspaceActionTemplate[] = [
   { id: "applications", label: "신청서", accessibilitySuffix: "신청서" },
   { id: "gaData", label: "GA 데이터 보기", accessibilitySuffix: "GA 데이터 보기" },
   { id: "personalMessage", label: "개인메시지", accessibilitySuffix: "개인메시지" },
-  { id: "claimHistory", label: "청구 내역", accessibilitySuffix: "청구 내역" },
+  { id: "claimHistory", label: "청구하기", accessibilitySuffix: "청구하기" },
   { id: "claims", label: "청구 요청", accessibilitySuffix: "청구 요청" },
   { id: "memos", label: "메모", accessibilitySuffix: "메모" },
   { id: "copy", label: "복사", accessibilitySuffix: "정보 복사" },
