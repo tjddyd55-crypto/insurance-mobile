@@ -1,7 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 
 import { apiRequest } from "../../api/client";
 import { AppText, Badge, Button, Card, Inline, Stack } from "../../design-system";
+import {
+  CustomerClaimAppImportPickerModal,
+  type CustomerClaimAppRequestRow,
+} from "./CustomerClaimAppImportPickerModal";
 import type { ClaimEntry } from "./claimCaseApi";
 import {
   CLAIM_HISTORY_STATE_BADGE_TONES,
@@ -37,6 +42,12 @@ export function CustomerClaimCaseHistory({
   onOpen: (entry: ClaimEntry) => void;
   busy: boolean;
 }) {
+  const [importPickerOpen, setImportPickerOpen] = useState(false);
+
+  useEffect(() => {
+    setImportPickerOpen(false);
+  }, [customerId]);
+
   const history = useQuery({
     queryKey: ["insurance-claim-cases", customerId],
     queryFn: async () => {
@@ -50,18 +61,46 @@ export function CustomerClaimCaseHistory({
 
   const incoming = useQuery({
     queryKey: ["insurance-claim-app-requests", customerId],
-    queryFn: () => apiRequest<{ requests: { id: number; title: string | null; files: { id: number }[] }[] }>(
+    queryFn: () => apiRequest<{ requests: CustomerClaimAppRequestRow[] }>(
       `/api/insurance-claim/customers/${customerId}/app-requests`, { token },
     ),
   });
 
+  const appRequests = incoming.data?.requests ?? [];
+
+  const openCustomerAppImport = (requestId: number) => {
+    if (!appRequests.some((row) => row.id === requestId)) return;
+    setImportPickerOpen(false);
+    onOpen({ kind: "customer_app", customerId, requestId });
+  };
+
   return (
     <Stack gap="sm">
-      {incoming.data?.requests.map((request) => (
-        <Button key={request.id} variant="secondary" disabled={busy}
-          label={`고객 앱 청구 불러오기 · ${request.title ?? "청구 요청"}`}
-          onPress={() => onOpen({ kind: "customer_app", customerId, requestId: request.id })} />
-      ))}
+      {appRequests.length > 0 ? (
+        <Button
+          variant="secondary"
+          disabled={busy}
+          label={
+            appRequests.length === 1
+              ? `고객 앱 청구 불러오기 · ${appRequests[0].title ?? "청구 요청"}`
+              : `고객 앱 청구 불러오기 (${appRequests.length}건)`
+          }
+          onPress={() => {
+            if (appRequests.length === 1) {
+              openCustomerAppImport(appRequests[0].id);
+              return;
+            }
+            setImportPickerOpen(true);
+          }}
+        />
+      ) : null}
+      <CustomerClaimAppImportPickerModal
+        open={importPickerOpen}
+        requests={appRequests}
+        busy={busy}
+        onClose={() => setImportPickerOpen(false)}
+        onSelect={openCustomerAppImport}
+      />
       <AppText variant="heading">청구내역</AppText>
       {history.isPending ? <AppText color="textSecondary">청구내역을 불러오는 중…</AppText> : null}
       {history.isError ? (
