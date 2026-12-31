@@ -26,6 +26,10 @@ jest.mock("expo-symbols", () => ({
   SymbolView: () => null,
 }));
 
+jest.mock("expo-router", () => ({
+  useFocusEffect: () => {},
+}));
+
 const request = jest.mocked(apiRequest);
 
 const safeAreaMetrics = {
@@ -288,19 +292,61 @@ describe("CustomerClaimCaseHistory", () => {
           ],
         };
       }
-      if (path === "/api/insurance-claim/customers/9/app-requests") return { requests: [] };
       throw new Error(path);
     });
 
     const onOpen = jest.fn();
+    const onNewClaim = jest.fn();
     const screen = renderHistory(
-      <CustomerClaimCaseHistory customerId={9} token="t" busy={false} onOpen={onOpen} />,
+      <CustomerClaimCaseHistory
+        customerId={9}
+        token="t"
+        busy={false}
+        onOpen={onOpen}
+        onNewClaim={onNewClaim}
+      />,
     );
 
     await waitFor(() => expect(screen.getByText("작성중")).toBeTruthy());
     expect(screen.getByText("팩스 전송완료")).toBeTruthy();
+    expect(screen.getByText("신규 청구")).toBeTruthy();
+
+    fireEvent.press(screen.getByText("신규 청구"));
+    expect(onNewClaim).toHaveBeenCalledTimes(1);
 
     fireEvent.press(screen.getAllByText("재전송")[0]);
     expect(onOpen).toHaveBeenCalledWith({ kind: "resume", caseId: 102 });
+  });
+
+  test("고객 앱 청구 불러오기 버튼은 노출하지 않는다", async () => {
+    let casesCalls = 0;
+    request.mockImplementation(async (path) => {
+      if (path === "/api/customers/9/insurance-claim/cases") {
+        casesCalls += 1;
+        return { cases: [] };
+      }
+      if (path === "/api/insurance-claim/customers/9/app-requests") {
+        throw new Error("app-requests should not be requested");
+      }
+      throw new Error(path);
+    });
+
+    const screen = renderHistory(
+      <CustomerClaimCaseHistory
+        customerId={9}
+        token="t"
+        busy={false}
+        onOpen={() => {}}
+        onNewClaim={() => {}}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText("등록된 청구 건이 없습니다.")).toBeTruthy());
+    expect(screen.queryByText(/고객 앱 청구 불러오기/)).toBeNull();
+    expect(casesCalls).toBe(1);
+    expect(request).not.toHaveBeenCalledWith(
+      "/api/insurance-claim/customers/9/app-requests",
+      expect.anything(),
+    );
   });
 });

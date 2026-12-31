@@ -318,7 +318,15 @@ export function ClaimsScreen({
         }} />
       ) : null}
       <AppHeader
-        title={mode === "new" ? "신규 청구" : mode === "history" ? "청구내역" : "고객앱 청구"}
+        title={
+          mode === "new"
+            ? "신규 청구"
+            : mode === "history"
+              ? initialCustomerId
+                ? "청구하기"
+                : "청구내역"
+              : "고객앱 청구"
+        }
         showMenu={!initialCustomerId}
         showBack={Boolean(initialCustomerId)}
         onBackPress={initialCustomerId ? onCustomerBack : undefined}
@@ -358,8 +366,13 @@ export function ClaimsScreen({
                 <AgentClaimHistory token={token} onOpen={(entry) => openEditor.mutate(entry)} busy={openEditor.isPending} />
               ) : null}
               {mode === "history" && customerId && token ? (
-                <CustomerClaimCaseHistory customerId={customerId} token={token}
-                  onOpen={(entry) => openEditor.mutate(entry)} busy={openEditor.isPending} />
+                <CustomerClaimCaseHistory
+                  customerId={customerId}
+                  token={token}
+                  onOpen={(entry) => openEditor.mutate(entry)}
+                  onNewClaim={() => openEditor.mutate({ kind: "new", customerId })}
+                  busy={openEditor.isPending}
+                />
               ) : null}
             </Stack>
           ) : (

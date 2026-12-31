@@ -30,17 +30,17 @@ describe("customerWorkspaceActions", () => {
     ]);
   });
 
-  it("청구 내역과 청구 요청은 같은 행(연속)으로 노출된다", () => {
+  it("청구하기와 청구 요청은 같은 행(연속)으로 노출된다", () => {
     const actions = buildCustomerWorkspaceActions("홍길동");
     const ids = actions.map((action) => action.id);
     const historyIdx = ids.indexOf("claimHistory");
     const claimsIdx = ids.indexOf("claims");
     expect(historyIdx).toBeGreaterThanOrEqual(0);
     expect(claimsIdx).toBe(historyIdx + 1);
-    expect(actions.find((a) => a.id === "claimHistory")?.label).toBe("청구 내역");
+    expect(actions.find((a) => a.id === "claimHistory")?.label).toBe("청구하기");
     expect(actions.find((a) => a.id === "claims")?.label).toBe("청구 요청");
     expect(actions.find((a) => a.id === "claimHistory")?.accessibilityLabel).toBe(
-      "홍길동 고객 청구 내역",
+      "홍길동 고객 청구하기",
     );
     expect(actions.find((a) => a.id === "claims")?.accessibilityLabel).toBe(
       "홍길동 고객 청구 요청",
