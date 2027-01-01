@@ -31,10 +31,10 @@ function baseSummary(over: Partial<WorkDashboardSummary> = {}): WorkDashboardSum
       statusCards: true,
       quickActions: false,
       customerStats: false,
-      schedulePanels: false,
+      schedulePanels: true,
       claimPanels: false,
       customerAlerts: false,
-      insurerNews: false,
+      insurerNews: true,
       gaNotices: false,
       customerAppSms: false,
       consultations: false,
@@ -43,7 +43,7 @@ function baseSummary(over: Partial<WorkDashboardSummary> = {}): WorkDashboardSum
       todosToday: { status: 'ok', data: { todayCount: 2, incompleteCount: 1, overdueCount: 0 } },
       scheduleToday: { status: 'ok', data: { todayCount: 1, nextScheduleLabel: null } },
       claimRequestsNew: { status: 'ok', data: { count: 0 } },
-      unreadNewsletters: { status: 'error', message: 'fail' },
+      latestInsurerNews: { status: 'error', message: 'fail' },
     },
     ...over,
   };
@@ -73,14 +73,14 @@ describe('WorkDashboardView', () => {
   it('renders hero for USER', () => {
     const { ui } = renderView(baseSummary());
     expect(ui.getByText('오늘의 보험 업무')).toBeTruthy();
-    expect(ui.getByText(/안녕하세요, 테스트FC님/)).toBeTruthy();
+    expect(ui.queryByText(/안녕하세요, 테스트FC님/)).toBeNull();
     expect(ui.getByText('오늘 할 일')).toBeTruthy();
   });
 
-  it('shows per-section failure for unread newsletters', () => {
+  it('shows per-section failure for latest insurer news', () => {
     const { ui } = renderView(baseSummary());
     expect(ui.getByText(SECTION_LOAD_ERROR_LABEL)).toBeTruthy();
-    expect(ui.getByText('읽지 않은 소식지')).toBeTruthy();
+    expect(ui.getByText('최신 원수사 소식지')).toBeTruthy();
   });
 
   it('GA_ADMIN hides status cards', () => {
@@ -105,9 +105,9 @@ describe('WorkDashboardView', () => {
     expect(ui.getByText('최신 원수사 소식지')).toBeTruthy();
   });
 
-  it('invokes onNavigate for tappable status card', () => {
+  it('invokes onNavigate for today task panel action', () => {
     const { ui, onNavigate } = renderView(baseSummary());
-    fireEvent.press(ui.getByText('오늘 할 일'));
+    fireEvent.press(ui.getByLabelText('오늘 할 일 전체 보기'));
     expect(onNavigate).toHaveBeenCalledWith('/todos');
   });
 });
