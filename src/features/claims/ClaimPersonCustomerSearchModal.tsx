@@ -10,6 +10,7 @@ import { searchCustomers } from "../customers/customerSearchApi";
 import { matchesCustomerPickerQuery } from "../customers/customerPickerSearch";
 
 export type ClaimPersonCustomerFill = {
+  customerId: number;
   name: string;
   ssn: string;
   birthDate?: string;
@@ -63,6 +64,7 @@ export function ClaimPersonCustomerSearchModal({
     try {
       const record = await getCustomer(token, customerId);
       onSelect({
+        customerId,
         name: record.name?.trim() ?? "",
         birthDate: record.birthDate ?? undefined,
         ssn: record.ssn?.trim() ?? "",

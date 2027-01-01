@@ -25,7 +25,7 @@ jest.mock("../../files/remoteFileSharing", () => ({ downloadRemoteFile: jest.fn(
 
 const person = { name: "피보험자", ssn: "9001011234567", phone: "01011112222" };
 const record: ClaimCase = {
-  id: 12,
+  id: 0,
   customerId: 34,
   attachments: [],
   requests: [],
@@ -50,7 +50,7 @@ beforeEach(() => {
     if (path === "/api/customers/5") {
       return { id: 5, name: "검색고객", phone: "01099998888", ssn: "8801021234567" } as never;
     }
-    return { case: record } as never;
+    return { case: { ...record, id: 12, customerId: 5 } } as never;
   });
 });
 
@@ -73,6 +73,7 @@ test("계약자 직접 입력에서 고객 검색으로 필드를 채운다", as
   expect(contractor().props.accessibilityState.checked).toBe(false);
   fireEvent.press(contractor());
   expect(contractor().props.accessibilityState.checked).toBe(true);
+  expect(ui.getByLabelText("피보험자와 계약자 교체").props.accessibilityState.disabled).toBe(true);
   fireEvent.press(ui.getAllByRole("button", { name: "고객 검색" })[0]);
   fireEvent.changeText(await ui.findByPlaceholderText("이름 · 연락처"), "검색");
   await waitFor(() => expect(ui.getByLabelText("검색고객 고객 선택")).toBeTruthy());
@@ -88,4 +89,9 @@ test("계약자 직접 입력에서 고객 검색으로 필드를 채운다", as
   swap();
   expect(ui.getByDisplayValue("010-1111-2222")).toBeTruthy();
   expect(ui.getByDisplayValue("01099998888")).toBeTruthy();
+  swap();
+  fireEvent.press(ui.getAllByRole("button", { name: "저장" }).at(-1)!);
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/api/insurance-claim/cases",
+    expect.objectContaining({ method: "POST", body: JSON.stringify({ customerId: 5, entryType: "new" }) })));
+  await waitFor(() => expect(ui.getByLabelText("피보험자와 계약자 교체").props.accessibilityState.disabled).toBe(true));
 });
