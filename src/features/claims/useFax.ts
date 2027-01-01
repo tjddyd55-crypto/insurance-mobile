@@ -1,5 +1,5 @@
 import { apiRequest } from "../../api/client";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 type Job = {
   id: string;
   company: string;
@@ -13,7 +13,7 @@ type Job = {
   created_at: string;
   completed_at: string | null;
 };
-type Doc = {
+export type FaxDoc = {
   company: string;
   request: number;
   pages: number;
@@ -28,7 +28,7 @@ type Data = {
   provider?: string;
   unit?: number;
   costConfirmed?: boolean;
-  docs?: Doc[];
+  docs?: FaxDoc[];
   history?: Job[];
 };
 export const SEND_BLOCKED_NOTICE =
@@ -44,19 +44,35 @@ export const labels: Record<string, string> = {
   UNKNOWN: "결과 확인 중",
   CANCELED: "취소",
 };
-export const locked = (d: Doc) => !!d.last && !d.last.completed_at;
-export const status = (d: Doc) => (d.last ? labels[d.last.status] : "미발송");
-export function useFax(token: string, id: number, version: string) {
+export const locked = (d: FaxDoc) => !!d.last && !d.last.completed_at;
+export const status = (d: FaxDoc) => (d.last ? labels[d.last.status] : "미발송");
+export function useFax(
+  token: string,
+  id: number,
+  version: string,
+  openFlowNonce = 0,
+) {
   const path = "/api/insurance-claim/cases/" + id + "/faxes";
   const [data, setData] = useState<Data>();
-  const [selected, set] = useState<Doc[]>([]);
+  const [selected, set] = useState<FaxDoc[]>([]);
   const [error, fail] = useState("");
   const [busy, wait] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [refresh, reload] = useState(0);
+  const prevOpenFlowNonce = useRef(openFlowNonce);
+  useLayoutEffect(() => {
+    if (openFlowNonce > 0 && openFlowNonce !== prevOpenFlowNonce.current) {
+      prevOpenFlowNonce.current = openFlowNonce;
+      setLoading(true);
+      fail("");
+    }
+  }, [openFlowNonce]);
   useEffect(() => {
     let ignore = false;
     let timer: ReturnType<typeof setTimeout>;
     const read = async () => {
+      setLoading(true);
+      fail("");
       try {
         const result = await apiRequest<Data>(path, { token });
         if (ignore) return;
@@ -65,6 +81,8 @@ export function useFax(token: string, id: number, version: string) {
           timer = setTimeout(read, 4000);
       } catch {
         if (!ignore) fail("팩스 상태를 조회하지 못했습니다.");
+      } finally {
+        if (!ignore) setLoading(false);
       }
     };
     void read();
@@ -72,7 +90,7 @@ export function useFax(token: string, id: number, version: string) {
       ignore = true;
       clearTimeout(timer);
     };
-  }, [token, path, version, refresh]);
+  }, [token, path, version, refresh, openFlowNonce]);
   const docs = data?.docs ?? [];
   const enabled = data?.enabled;
   const mockMode = data?.mockMode === true;
@@ -117,7 +135,7 @@ export function useFax(token: string, id: number, version: string) {
       wait(false);
     }
   };
-  const begin = useCallback((items: Doc[]) => {
+  const begin = useCallback((items: FaxDoc[]) => {
     fail("");
     set(items.filter((d) => !locked(d)));
   }, []);
@@ -138,6 +156,7 @@ export function useFax(token: string, id: number, version: string) {
     invalid,
     busy,
     error,
+    loading,
     send,
     begin,
     message:

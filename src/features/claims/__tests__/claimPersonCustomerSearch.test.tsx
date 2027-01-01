@@ -1,0 +1,77 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+
+import { apiRequest } from "../../../api/client";
+import { DesignSystemProvider } from "../../../design-system";
+import { ClaimCaseEditor } from "../ClaimCaseEditor";
+import type { ClaimCase } from "../claimCaseApi";
+
+jest.mock("../../../api/client", () => ({
+  apiRequest: jest.fn(),
+  resolveApiUrl: (path: string) => `https://example.test${path}`,
+}));
+jest.mock("../../../components/NewsDetailImageViewerModal", () => ({ NewsDetailImageViewerModal: () => null }));
+jest.mock("expo-file-system", () => ({
+  File: class { exists = true; delete() {} },
+  Paths: { cache: "file:///cache" },
+}));
+jest.mock("expo-image-picker", () => ({}));
+jest.mock("expo-document-picker", () => ({ getDocumentAsync: jest.fn() }));
+jest.mock("react-native-pdf", () => ({ __esModule: true, default: () => null }));
+jest.mock("../ClaimSignaturePad", () => ({ ClaimSignaturePad: () => null }));
+jest.mock("../ClaimAttachmentViewerModal", () => ({ ClaimAttachmentViewerModal: () => null }));
+jest.mock("../../files/remoteFileSharing", () => ({ downloadRemoteFile: jest.fn(), shareRemoteFile: jest.fn() }));
+
+const person = { name: "피보험자", ssn: "9001011234567", phone: "01011112222" };
+const record: ClaimCase = {
+  id: 12,
+  customerId: 34,
+  attachments: [],
+  requests: [],
+  commonData: {
+    insured: person,
+    contractor: { name: "", ssn: "", phone: "" },
+    beneficiary: person,
+    contractorMode: "different",
+    beneficiaryMode: "insured",
+    claimData: {},
+    paymentData: {},
+  },
+};
+
+beforeEach(() => {
+  jest.mocked(apiRequest).mockImplementation(async (path) => {
+    if (path.endsWith("/availability")) return { companies: [] } as never;
+    if (path.endsWith("/signature-status")) return { requests: [] } as never;
+    if (path.startsWith("/api/customers/search")) {
+      return [{ id: 5, name: "검색고객", phone: "01099998888", birthDate: "1988-01-02" }] as never;
+    }
+    if (path === "/api/customers/5") {
+      return { id: 5, name: "검색고객", phone: "01099998888", ssn: "8801021234567" } as never;
+    }
+    return { case: record } as never;
+  });
+});
+
+test("계약자 직접 입력에서 고객 검색으로 필드를 채운다", async () => {
+  const ui = render(
+    <SafeAreaProvider initialMetrics={{
+      frame: { x: 0, y: 0, width: 390, height: 844 },
+      insets: { left: 0, right: 0, top: 0, bottom: 0 },
+    }}>
+      <DesignSystemProvider>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ClaimCaseEditor record={record} token="token" onClose={jest.fn()} />
+        </QueryClientProvider>
+      </DesignSystemProvider>
+    </SafeAreaProvider>,
+  );
+  fireEvent.press(ui.getAllByRole("button", { name: "고객 검색" })[0]);
+  fireEvent.changeText(await ui.findByPlaceholderText("이름 · 연락처"), "검색");
+  await waitFor(() => expect(ui.getByLabelText("검색고객 고객 선택")).toBeTruthy());
+  fireEvent.press(ui.getByLabelText("검색고객 고객 선택"));
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/api/customers/5", expect.anything()));
+  expect(ui.getByDisplayValue("검색고객")).toBeTruthy();
+  expect(ui.getByDisplayValue("01099998888")).toBeTruthy();
+});

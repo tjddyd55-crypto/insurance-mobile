@@ -1,9 +1,9 @@
 import {FaxPanel} from "./FaxPanel";
-import { File, Paths } from "expo-file-system";
+import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import Pdf from "react-native-pdf";
 import * as DocumentPicker from "expo-document-picker";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Alert, Image, Pressable, Share, StyleSheet, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -19,6 +19,9 @@ import { getInsurerSites } from "../insurer-sites/insurerSitesApi";
 import { formatKoreanResidentNumber } from "../../utils/inputFormatters";
 import { formatCustomerPhone } from "../customers/customerModel";
 
+import { ClaimAttachmentViewerModal } from "./ClaimAttachmentViewerModal";
+import { ClaimPersonCustomerSearchModal } from "./ClaimPersonCustomerSearchModal";
+import { claimEditorChoiceLabelStyle, claimEditorChoiceSurface } from "./claimEditorChoiceStyle";
 import { resolveClaimStrokeTargets, type PersonTarget, type SignatureStatus, type Signer } from "./claimStrokeTargets";
 import { ClaimSignaturePad } from "./ClaimSignaturePad";
 import { CustomerAppAttachmentFileRow } from "./CustomerAppAttachmentFileRow";
@@ -35,6 +38,20 @@ const BANK_FIELDS = [["bankName", "은행"], ["accountNumber", "계좌번호"], 
 function finalPdf(request: Request) {
   if (!request.generated || request.pdfStale) return undefined;
   return request.generatedDocumentMetadata?.documents?.find(document => document.kind === "full" || document.type === "full");
+}
+
+function buildFaxDataVersion(
+  requests: Request[],
+  selectedCompanyIds: number[],
+  generationEpoch: number,
+) {
+  return `${generationEpoch}|${requests
+    .filter((request) => selectedCompanyIds.includes(request.insuranceCompanyId))
+    .map((request) => {
+      const document = finalPdf(request);
+      return `${request.id}:${document?.fileName ?? "none"}:${request.generated ? 1 : 0}:${request.pdfStale ? "stale" : "fresh"}`;
+    })
+    .join("|")}`;
 }
 
 export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, customerSummary }: {
@@ -233,7 +250,14 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
     }];
   }), ...[...grouped.values()].filter(signer => !["insured", "contractor", "beneficiary"].includes(signer.role))];
   const [finalPreview, setFinalPreview] = useState<Request | null>(null);
-  const [documentChooser, setDocumentChooser] = useState(false);
+  const [claimPdfChooser, setClaimPdfChooser] = useState(false);
+  const [attachmentViewerIndex, setAttachmentViewerIndex] = useState<number | null>(null);
+  const [faxOpenTick, setFaxOpenTick] = useState(0);
+  const [consumedFaxOpenTick, setConsumedFaxOpenTick] = useState(0);
+  const [pdfGenerationEpoch, setPdfGenerationEpoch] = useState(0);
+  const [personSearch, setPersonSearch] = useState<
+    null | { kind: "person"; key: "contractor" | "beneficiary" } | { kind: "notify" }
+  >(null);
   const [review, setReview] = useState<Review | null>(null);
   const [localPdf, setLocalPdf] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState(false);
@@ -261,12 +285,6 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
     },
     onError: () => setFileNotice("PDF를 불러오지 못했습니다. 변경된 청구는 최신 PDF를 먼저 생성해 주세요."),
   });
-  const openReview = (nextReview: Review) => {
-    openLocalPdf.mutate({
-      url: `${path}/requests/${nextReview.requestId}/preview/${nextReview.kind}`,
-      nextReview,
-    });
-  };
   const pickFiles = useMutation({
     mutationFn: async (source: "files" | "camera" | "gallery") => {
       if (source === "camera" && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
@@ -335,6 +353,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
     onSuccess: (result) => {
       setRequests(result.case.requests);
       setEditable(result.case.editable !== false);
+      setPdfGenerationEpoch((epoch) => epoch + 1);
       const complete = selected.every(companyId => result.case.requests.some(request =>
         request.insuranceCompanyId === companyId && finalPdf(request)));
       setSaveNotice(complete
@@ -342,6 +361,63 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
         : { error: true, message: "일부 보험회사의 최종 PDF를 확인할 수 없습니다." });
     },
     onError: error => setSaveNotice({ error: true, message: error.message }),
+  });
+  const needsPdfRegeneration = () => {
+    if (Object.keys(strokes).length > 0) return true;
+    if (!saved || attachmentChanges) return true;
+    if (selected.some((companyId) => {
+      const request = requests.find((item) => item.insuranceCompanyId === companyId);
+      return !request || !finalPdf(request);
+    })) return true;
+    return requests.some((request) =>
+      selected.includes(request.insuranceCompanyId) && request.pdfStale);
+  };
+  const ensureClaimPdf = async () => {
+    if (!editable && needsPdfRegeneration()) {
+      throw new Error("편집할 수 없는 청구입니다. 최신 PDF를 다시 생성할 수 없습니다.");
+    }
+    const includeSignatures = Object.keys(strokes).length > 0;
+    if (needsPdfRegeneration()) {
+      const result = await generate.mutateAsync(includeSignatures);
+      if (!selected.every((companyId) => result.case.requests.some((request) =>
+        request.insuranceCompanyId === companyId && finalPdf(request)))) {
+        throw new Error("일부 보험회사의 최종 PDF를 만들지 못했습니다.");
+      }
+      return result.case.requests;
+    }
+    return requests;
+  };
+  const selectedClaimRequests = (source: Request[]) =>
+    source.filter((item) => selected.includes(item.insuranceCompanyId) && finalPdf(item));
+  const viewClaimPdf = useMutation({
+    mutationFn: async () => {
+      const latest = await ensureClaimPdf();
+      const viewable = selectedClaimRequests(latest);
+      if (!viewable.length) throw new Error("열 수 있는 청구서 PDF가 없습니다.");
+      return viewable;
+    },
+    onMutate: () => { setSaveNotice(null); setFileNotice(""); },
+    onSuccess: (viewable) => {
+      const casePath = `/api/insurance-claim/cases/${caseIdRef.current}`;
+      if (viewable.length === 1) {
+        const item = viewable[0];
+        openLocalPdf.mutate({
+          finalRequest: item,
+          url: `${casePath}/requests/${item.id}/documents/full?disposition=inline`,
+        });
+        return;
+      }
+      setClaimPdfChooser(true);
+    },
+    onError: (error) => setSaveNotice({ error: true, message: error instanceof Error ? error.message : "청구서를 열지 못했습니다." }),
+  });
+  const openFaxFlow = useMutation({
+    mutationFn: () => ensureClaimPdf(),
+    onMutate: () => { setSaveNotice(null); setFileNotice(""); },
+    onSuccess: () => {
+      setFaxOpenTick((tick) => tick + 1);
+    },
+    onError: (error) => setSaveNotice({ error: true, message: error instanceof Error ? error.message : "팩스 발송 준비에 실패했습니다." }),
   });
   const transfer = useMutation({
     mutationFn: async ({ request, share }: { request: Request; share: boolean }) => {
@@ -378,7 +454,15 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
     }
     setImageUri(null);
   };
-  const busy = openLocalPdf.isPending || imagePreview.isPending || prepareSignature.isPending || save.isPending || pickFiles.isPending || importFile.isPending || generate.isPending || transfer.isPending;
+  const faxDataVersion = buildFaxDataVersion(requests, selected, pdfGenerationEpoch);
+  const faxScopedRequests = selectedClaimRequests(requests);
+  const faxRequestIds = faxScopedRequests.map((item) => item.id);
+  const showFaxPanel = Boolean(caseId && (faxOpenTick > 0 || faxRequestIds.length > 0));
+  const canViewClaimPdf = Boolean(selected.length && (!needsPdfRegeneration() || editable));
+  const canOpenFax = Boolean(selected.length && editable);
+  const busy = openLocalPdf.isPending || imagePreview.isPending || prepareSignature.isPending || save.isPending
+    || pickFiles.isPending || importFile.isPending || generate.isPending || transfer.isPending
+    || viewClaimPdf.isPending || openFaxFlow.isPending;
   const saveFromEditor = (afterSave?: () => void) => {
     if (!Object.keys(strokes).length) { saveManually(false, afterSave); return; }
     Alert.alert("청구 정보 및 서명 저장", "서명자가 청구서와 개인정보 동의서를 확인하고 동의한 경우에만 저장해 주세요.", [
@@ -409,9 +493,22 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
     setSaved(false);
     setData((current) => ({ ...current, ...patch }));
   };
-  const person = (key: "insured" | "contractor" | "beneficiary", title: string) => (
+  const person = (
+    key: "insured" | "contractor" | "beneficiary",
+    title: string,
+    options?: { customerSearch?: boolean },
+  ) => (
     <Stack gap="sm">
       <AppText variant="label">{title}</AppText>
+      {options?.customerSearch ? (
+        <Button
+          label="고객 검색"
+          variant="secondary"
+          size="sm"
+          disabled={!editable || busy}
+          onPress={() => setPersonSearch({ kind: "person", key: key as "contractor" | "beneficiary" })}
+        />
+      ) : null}
       {PERSON_FIELDS.map(([field, label]) => (
         <TextField key={field} label={label} value={key === "insured" && field === "ssn" ? formatKoreanResidentNumber(data[key]?.[field]) :
           key === "insured" && field === "phone" ? formatCustomerPhone(data[key]?.[field] ?? "") : data[key]?.[field] ?? ""}
@@ -484,9 +581,11 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
               {visibleCompanies.map(company => {
                     const logo = insuranceNewsletterLogo(company.companyName, (activeCompanyType === "life" ? lifeLogos : generalLogos).data ?? []);
                     return <View key={company.id} style={styles.companyCell}>
-                      <Button label={company.companyName} labelNumberOfLines={2} style={styles.companyButton} accessibilityRole="checkbox" accessibilityState={{ checked: selected.includes(company.id), disabled: !company.ready || busy }}
+                      <Button label={company.companyName} labelNumberOfLines={2}
+                        style={[styles.companyButton, claimEditorChoiceSurface(theme, selected.includes(company.id))]}
+                        accessibilityRole="checkbox" accessibilityState={{ checked: selected.includes(company.id), disabled: !company.ready || busy }}
                         leading={logo && !failedLogos.includes(logo) ? <Image source={{ uri: logo }} style={styles.companyLogo} resizeMode="contain"
-                          onError={() => setFailedLogos(previous => [...previous, logo])} /> : undefined} variant={selected.includes(company.id) ? "selected" : "secondary"}
+                          onError={() => setFailedLogos(previous => [...previous, logo])} /> : undefined} variant="secondary"
                         disabled={!editable || !company.ready || busy}
                         onPress={() => {
                           setSaved(false);
@@ -509,7 +608,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
               disabled={!editable || busy} onPress={() => update({ contractorMode: mode })} />
             ))}
             </ChoiceRows>
-            {data.contractorMode === "different" ? person("contractor", "계약자") : null}
+            {data.contractorMode === "different" ? person("contractor", "계약자", { customerSearch: true }) : null}
             <AppText variant="label">수익자</AppText>
             <ChoiceRows columns={3}>
             {([["insured", "피보험자"], ["contractor", "계약자"], ["custom", "직접 입력"]] as const).map(([mode, label]) => (
@@ -517,7 +616,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
               disabled={!editable || busy} onPress={() => update({ beneficiaryMode: mode })} />
             ))}
             </ChoiceRows>
-            {data.beneficiaryMode === "custom" ? person("beneficiary", "수익자 직접 입력") : null}
+            {data.beneficiaryMode === "custom" ? person("beneficiary", "수익자 직접 입력", { customerSearch: true }) : null}
             <AppText variant="label">보상안내</AppText>
             <ChoiceRows columns={2}>
             {([["insured", "피보험자"], ["contractor", "계약자"], ["planner", "설계사"], ["other", "별도 지정"]] as const).map(([target, label]) => (
@@ -526,9 +625,13 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
               disabled={!editable || busy} onPress={() => update({ claimData: { ...data.claimData, notifyTarget: target, notify_target: target } })} />
             ))}
             </ChoiceRows>
-            {(data.claimData.notifyTarget ?? data.claimData.notify_target) === "other"
-            ? fields("claimData", [["notifyName", "안내 대상 이름"], ["notifyPhone", "안내 대상 연락처"]])
-            : null}
+            {(data.claimData.notifyTarget ?? data.claimData.notify_target) === "other" ? (
+            <Stack gap="sm">
+              <Button label="고객 검색" variant="secondary" size="sm" disabled={!editable || busy}
+                onPress={() => setPersonSearch({ kind: "notify" })} />
+              {fields("claimData", [["notifyName", "안내 대상 이름"], ["notifyPhone", "안내 대상 연락처"]])}
+            </Stack>
+            ) : null}
           </ClaimSection>
           <ClaimSection>
             <AppText variant="label">사고정보</AppText>
@@ -610,15 +713,6 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
             {prepareSignature.isError || signatures.isError ? (
             <AppText color="textSecondary">{prepareSignature.error?.message ?? "서명 상태를 불러오지 못했습니다."}</AppText>
             ) : null}
-            {selected.length ? <Button label="서명 문서 확인" size="sm" variant="ghost" disabled={busy || drawing}
-            onPress={async () => {
-              try {
-                if (editable && (!saved || !requests.length)) await save.mutateAsync(false);
-                setDocumentChooser(true);
-              } catch (error) {
-                setSaveNotice({ error: true, message: error instanceof Error ? error.message : "서명 문서를 준비하지 못했습니다." });
-              }
-            }} /> : null}
           </ClaimSection>
           <ClaimSection>
             <AppText variant="label">첨부자료</AppText>
@@ -656,54 +750,76 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
             {attachments.length > 0 ? <Button label="첨부 전체 제외" variant="secondary" disabled={!editable || busy}
             onPress={() => changeAttachments([])} /> : null}
             {pickFiles.isError ? <AppText color="textSecondary">{pickFiles.error.message || "첨부자료를 올리지 못했습니다."}</AppText> : null}
-            {attachmentChanges ? <AppText variant="caption">첨부 변경 사항은 다음 저장, 첨부 또는 PDF 생성 시 반영됩니다.</AppText> : null}
+            {attachmentChanges ? <AppText variant="caption">첨부 변경 사항은 다음 저장·첨부 또는 청구서 보기·팩스 발송 시 반영됩니다.</AppText> : null}
             {importFile.isError ? <AppText color="textSecondary">고객 파일을 불러오지 못했습니다.</AppText> : null}
             {attachments.map((file, index) => (
-            <Card key={file.id} variant="outlined">
-              <Stack gap="xs">
-                <AppText>{file.fileName}</AppText>
-                {file.contentType.startsWith("image/") ? (
-                  <ClaimPhoto file={file} token={token}
-                    url={resolveApiUrl(`${path}/attachments/${encodeURIComponent(file.id)}/file`)} />
-                ) : null}
-                {file.contentType === "application/pdf" ? (
-                  <Button label="첨부 PDF 확대" variant="secondary" disabled={busy}
-                    onPress={() => openLocalPdf.mutate({ url: `${path}/attachments/${encodeURIComponent(file.id)}/file` })} />
-                ) : null}
-                <Inline>
-                  <Button label="위로" size="sm" variant="secondary" disabled={!editable || busy || index === 0}
-                    onPress={() => {
-                      const next = [...attachments];
-                      [next[index - 1], next[index]] = [next[index], next[index - 1]];
-                      changeAttachments(next);
-                    }} />
-                  <Button label="회전" size="sm" variant="secondary" disabled={!editable || busy}
-                    onPress={() => changeAttachments(attachments.map((item) =>
-                      item.id === file.id ? { ...item, rotation: ((item.rotation ?? 0) + 90) % 360 } : item))} />
-                  <Button label="목록에서 제외" size="sm" variant="secondary" disabled={!editable || busy}
-                    onPress={() => changeAttachments(attachments.filter((item) => item.id !== file.id))} />
-                </Inline>
-              </Stack>
-            </Card>
+            <View key={file.id} style={[styles.attachmentRow, { borderColor: theme.colors.border }]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={file.fileName}
+                disabled={busy}
+                style={styles.attachmentMain}
+                onPress={() => setAttachmentViewerIndex(index)}>
+                <AppText numberOfLines={2} style={styles.attachmentName}>{file.fileName}</AppText>
+              </Pressable>
+              <Button label="제외" size="sm" variant="ghost" disabled={!editable || busy}
+                onPress={() => changeAttachments(attachments.filter((item) => item.id !== file.id))} />
+            </View>
             ))}
+            {attachmentViewerIndex !== null && attachments[attachmentViewerIndex] ? (
+              <ClaimAttachmentViewerModal
+                visible
+                busy={busy}
+                file={attachments[attachmentViewerIndex]}
+                token={token}
+                url={resolveApiUrl(`${path}/attachments/${encodeURIComponent(attachments[attachmentViewerIndex].id)}/file`)}
+                actions={{
+                  canRotate: editable && !busy,
+                  canMoveUp: editable && !busy && attachmentViewerIndex > 0,
+                  onRotate: () => {
+                    const current = attachments[attachmentViewerIndex];
+                    if (!current) return;
+                    changeAttachments(attachments.map((item) =>
+                      item.id === current.id ? { ...item, rotation: ((item.rotation ?? 0) + 90) % 360 } : item));
+                  },
+                  onMoveUp: () => {
+                    const index = attachmentViewerIndex;
+                    if (index <= 0) return;
+                    const next = [...attachments];
+                    [next[index - 1], next[index]] = [next[index], next[index - 1]];
+                    changeAttachments(next);
+                    setAttachmentViewerIndex(index - 1);
+                  },
+                }}
+                onClose={() => setAttachmentViewerIndex(null)}
+              />
+            ) : null}
             <AppText variant="caption">첨부자료 {attachments.length}개</AppText>
           </ClaimSection>
           <ClaimSection>
             <AppText variant="label">최종 PDF</AppText>
             <AppText variant="caption">청구서·동의서·첨부자료를 하나로</AppText>
-            <Button label="PDF 생성" variant="actionEmphasis" loading={generate.isPending} disabled={!editable || busy || drawing || !selected.length}
-            onPress={() => generate.mutate(Object.keys(strokes).length > 0)} />
-            {saved && !Object.keys(strokes).length ? requests.filter(item => selected.includes(item.insuranceCompanyId) && finalPdf(item)).map(item => (
-            <Button key={item.id} label={`${item.companyName ?? "보험회사"} 청구서`}
-              variant="secondary" disabled={busy}
-              onPress={() => openLocalPdf.mutate({
-                finalRequest: item,
-                url: `${path}/requests/${item.id}/documents/full?disposition=inline`,
-              })} />
-            )) : null}
-            {caseId && saved && !busy && !Object.keys(strokes).length && requests.some(item => finalPdf(item)) ? <FaxPanel key={caseId} id={caseId} token={token}/> : null}
-            {requests.some(item => item.generated && (item.pdfStale || !saved || Object.keys(strokes).length > 0))
-            ? <AppText variant="caption">변경된 서류는 최신 PDF를 생성한 후 사용할 수 있습니다.</AppText> : null}
+            <Inline gap="sm" style={styles.finalPdfActions}>
+              <Button label="청구서 보기" style={styles.bottomAction} variant="actionEmphasis"
+                loading={viewClaimPdf.isPending || generate.isPending}
+                disabled={!canViewClaimPdf || busy || drawing}
+                onPress={() => viewClaimPdf.mutate()} />
+              <Button label="팩스 발송" style={styles.bottomAction} variant="secondary"
+                loading={openFaxFlow.isPending || generate.isPending}
+                disabled={!canOpenFax || busy || drawing}
+                onPress={() => openFaxFlow.mutate()} />
+            </Inline>
+            {showFaxPanel ? <FaxPanel key={`${caseId}-${faxDataVersion}`} id={caseId} token={token} summary
+              dataVersion={faxDataVersion}
+              requestIds={faxRequestIds}
+              openFlowNonce={faxOpenTick}
+              consumedOpenFlowNonce={consumedFaxOpenTick}
+              onOpenFlowConsumed={(tick) => {
+                setConsumedFaxOpenTick((previous) => Math.max(previous, tick));
+              }}
+              onFlowBlocked={(message) => setSaveNotice({ error: true, message })} /> : null}
+            {needsPdfRegeneration() && selected.length
+            ? <AppText variant="caption">변경된 서류는 청구서 보기·팩스 발송 시 최신 PDF가 자동 생성됩니다.</AppText> : null}
             {imagePreview.isError ? <AppText color="textSecondary">미리보기를 열지 못했습니다.</AppText> : null}
             {fileNotice ? <AppText>{fileNotice}</AppText> : null}
             {saveNotice ? <AppText color={saveNotice.error ? "danger" : "success"}>{saveNotice.message}</AppText> : null}
@@ -717,28 +833,47 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
         </Stack>
       </Screen>
     </KeyboardAwareModal>
-    {documentChooser ? <KeyboardAwareModal visible onRequestClose={() => setDocumentChooser(false)}>
+    {claimPdfChooser ? <KeyboardAwareModal visible onRequestClose={() => setClaimPdfChooser(false)}>
       <Screen scroll>
         <Stack gap="sm">
-          <AppText variant="heading">서명 문서 확인</AppText>
-          {requests.filter(request => selected.includes(request.insuranceCompanyId)).map(request => (
-            <Stack key={request.id} gap="xs">
-              <AppText variant="label">{request.companyName ?? "보험회사"}</AppText>
-              <Inline gap="sm">
-                {(["claim", "consent"] as const).map(kind => (
-                  <Button key={kind} label={kind === "claim" ? "청구서 확인" : "동의서 확인"}
-                    size="sm" variant="secondary" onPress={() => {
-                      setDocumentChooser(false);
-                      openReview({ requestId: request.id, kind });
-                    }} />
-                ))}
-              </Inline>
-            </Stack>
+          <AppText variant="heading">청구서 선택</AppText>
+          <AppText variant="caption">보험회사별 최종 청구 PDF를 선택해 주세요.</AppText>
+          {selectedClaimRequests(requests).map((item) => (
+            <Button key={item.id} label={item.companyName ?? "보험회사"} variant="secondary" disabled={busy}
+              onPress={() => {
+                setClaimPdfChooser(false);
+                openLocalPdf.mutate({
+                  finalRequest: item,
+                  url: `/api/insurance-claim/cases/${caseIdRef.current}/requests/${item.id}/documents/full?disposition=inline`,
+                });
+              }} />
           ))}
-          <Button label="닫기" variant="secondary" onPress={() => setDocumentChooser(false)} />
+          <Button label="닫기" variant="secondary" onPress={() => setClaimPdfChooser(false)} />
         </Stack>
       </Screen>
     </KeyboardAwareModal> : null}
+    <ClaimPersonCustomerSearchModal
+      visible={personSearch !== null}
+      token={token}
+      disabled={!editable || busy}
+      onClose={() => setPersonSearch(null)}
+      onSelect={(fill) => {
+        if (!personSearch) return;
+        if (personSearch.kind === "notify") {
+          update({
+            claimData: {
+              ...data.claimData,
+              notifyName: fill.name,
+              notifyPhone: fill.phone,
+            },
+          });
+          return;
+        }
+        update({
+          [personSearch.key]: { name: fill.name, ssn: fill.ssn, phone: fill.phone },
+        });
+      }}
+    />
     {pdfViewer}
     </>
   );
@@ -749,63 +884,6 @@ function ClaimSection({ children }: { children: ReactNode }) {
   return <Card variant="filled" style={{ backgroundColor: colors.surface }}>
     <Stack gap="sm">{children}</Stack>
   </Card>;
-}
-
-function ClaimPhoto({ file, token, url }: { file: Attachment; token: string; url: string }) {
-  const [attempt, retry] = useState(0);
-  const [expanded, setExpanded] = useState(false);
-  const [preview, setPreview] = useState<{ url: string; token: string; uri: string | null }>();
-  const current = preview?.url === url && preview.token === token ? preview : undefined;
-  useEffect(() => {
-    const controller = new AbortController();
-    let local: File | undefined;
-    const timer = setTimeout(() => controller.abort(), 30000);
-    let disposed = false;
-    async function loadPhoto() {
-      try {
-        const response = await fetch(url, {
-          headers: { Authorization: `Bearer ${token}` },
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error("attachment");
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        if (disposed) return;
-        if (!bytes.length || controller.signal.aborted) throw new Error("attachment");
-        const ext = file.fileName.match(/\.([a-z0-9]{1,5})$/i)?.[1] ?? "jpg";
-        local = new File(Paths.cache, `claim-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`);
-        local.create();
-        local.write(bytes);
-        setPreview({ url, token, uri: local.uri });
-      } catch {
-        if (!disposed) setPreview({ url, token, uri: null });
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-    void loadPhoto();
-    return () => {
-      disposed = true;
-      clearTimeout(timer);
-      controller.abort();
-      if (local?.exists) local.delete();
-    };
-  }, [attempt, file.fileName, token, url]);
-
-  if (!current) return <AppText>사진 불러오는 중…</AppText>;
-  if (!current.uri) return <Button label="사진 다시 불러오기" variant="secondary"
-    onPress={() => { setPreview(undefined); retry(value => value + 1); }} />;
-  return (
-    <View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${file.fileName} 크게 보기`}
-        onPress={() => setExpanded(true)}>
-        <Image source={{ uri: current.uri }} resizeMode="contain"
-          onError={() => setPreview({ url, token, uri: null })}
-          style={[styles.thumbnail, { transform: [{ rotate: `${file.rotation ?? 0}deg` }] }]} />
-      </Pressable>
-      {expanded ? <NewsDetailImageViewerModal visible imageUrl={current.uri}
-        onClose={() => setExpanded(false)} /> : null}
-    </View>
-  );
 }
 
 function ChoiceRows({ columns, children }: { columns: number; children: ReactNode[] }) {
@@ -821,22 +899,71 @@ function ChoiceRows({ columns, children }: { columns: number; children: ReactNod
 function ClaimChoice({ label, checked, disabled, onPress, kind = "radio" }: {
   label: string; checked: boolean; disabled: boolean; onPress: () => void; kind?: "radio" | "checkbox";
 }) {
-  return <Button label={label} labelNumberOfLines={2} style={styles.choiceButton} variant={checked ? "selected" : "secondary"} size="sm"
-    accessibilityRole={kind} accessibilityState={{ checked, disabled }} disabled={disabled} onPress={onPress}
-    leading={<AppText variant="caption">{kind === "checkbox" ? checked ? "☑" : "☐" : checked ? "◉" : "○"}</AppText>} />;
+  const theme = useAppTheme();
+  const marker = kind === "checkbox"
+    ? checked ? "☑" : "☐"
+    : checked ? "●" : "○";
+  return (
+    <Pressable
+      accessibilityRole={kind}
+      accessibilityState={{ checked, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[
+        styles.choiceButton,
+        {
+          borderColor: checked ? theme.colors.text : theme.colors.border,
+          backgroundColor: checked ? theme.colors.surface : theme.colors.surface,
+        },
+        claimEditorChoiceSurface(theme, checked),
+      ]}
+    >
+      <Inline gap="sm" style={styles.choiceInner}>
+        <AppText variant="caption" color={checked ? "primary" : "textSecondary"}>{marker}</AppText>
+        <AppText
+          variant="label"
+          numberOfLines={2}
+          style={claimEditorChoiceLabelStyle(checked)}
+          color={checked ? "text" : "textSecondary"}
+        >
+          {label}
+        </AppText>
+      </Inline>
+    </Pressable>
+  );
 }
 
 const styles = StyleSheet.create({
   bottomAction: { flex: 1, minHeight: controlSize.md },
   choiceCell: { flex: 1, minWidth: 0 },
-  choiceButton: { minHeight: controlSize.md, paddingHorizontal: spacing.xs },
+  choiceButton: {
+    minHeight: controlSize.md,
+    paddingHorizontal: spacing.xs,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: spacing.sm,
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+  choiceInner: { alignItems: "center", justifyContent: "center" },
   companyTab: { flex: 1, minHeight: controlSize.md, alignItems: "center", justifyContent: "center", borderBottomWidth: spacing.xxs },
   savedSignature: { width: "100%", height: spacing.xxxl * 4 },
   companyGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: spacing.sm },
   companyCell: { width: "49%" },
   companyLogo: { width: 28, height: 25 },
   companyButton: { minHeight: controlSize.lg, paddingHorizontal: spacing.xs },
-  thumbnail: { width: "100%", aspectRatio: 1 },
+  finalPdfActions: { alignSelf: "stretch" },
+  attachmentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: spacing.sm,
+    paddingLeft: spacing.sm,
+    minHeight: controlSize.md,
+    gap: spacing.xs,
+  },
+  attachmentMain: { flex: 1, minWidth: 0, justifyContent: "center", minHeight: controlSize.md },
+  attachmentName: { textAlign: "left" },
 });
 
 
