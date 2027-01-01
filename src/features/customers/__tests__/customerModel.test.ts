@@ -35,6 +35,7 @@ describe('customerModel', () => {
       items: [],
       insuranceHistory: '종신보험',
       accountNumber: '',
+      autoDebitDay: null,
       treatmentHistoryNote: '',
       medicationHistoryNote: '',
     });

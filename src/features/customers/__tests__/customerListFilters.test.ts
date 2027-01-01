@@ -21,6 +21,7 @@ function customer(partial: Partial<CustomerRecord> & Pick<CustomerRecord, 'id' |
       items: [],
       insuranceHistory: '',
       accountNumber: '',
+      autoDebitDay: null,
       treatmentHistoryNote: '',
       medicationHistoryNote: '',
     },

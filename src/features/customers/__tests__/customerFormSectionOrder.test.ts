@@ -33,6 +33,7 @@ describe("customerFormSectionOrder", () => {
       "medicationHistoryNote",
       "insuranceHistory",
       "accountNumber",
+      "autoDebitDay",
     ]);
   });
 

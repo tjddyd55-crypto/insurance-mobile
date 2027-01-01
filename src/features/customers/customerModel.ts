@@ -1,4 +1,5 @@
 import { ApiError } from '../../api/client';
+import { normalizeAutoDebitDay } from './customerAutoDebitDay';
 import { normalizeCustomerBusinessInfo } from './customerBusinessInfo';
 import type {
   CustomerFireInsuranceLocation,
@@ -12,6 +13,7 @@ export const EMPTY_CUSTOMER_NOTES: CustomerNotesBag = {
   items: [],
   insuranceHistory: '',
   accountNumber: '',
+  autoDebitDay: null,
   treatmentHistoryNote: '',
   medicationHistoryNote: '',
 };
@@ -41,6 +43,7 @@ export function normalizeCustomerNotes(value: unknown): CustomerNotesBag {
     items: Array.isArray(row.items) ? (row.items as CustomerNotesBag['items']) : [],
     insuranceHistory: text(row.insuranceHistory),
     accountNumber: text(row.accountNumber),
+    autoDebitDay: normalizeAutoDebitDay(row.autoDebitDay),
     treatmentHistoryNote: text(row.treatmentHistoryNote),
     medicationHistoryNote: text(row.medicationHistoryNote),
   };

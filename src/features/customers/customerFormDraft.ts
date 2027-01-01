@@ -16,6 +16,7 @@ const CUSTOMER_BASIC_FORM_COMPARE_KEYS: (keyof CustomerFormState)[] = [
   'referrerName',
   'insuranceHistory',
   'accountNumber',
+  'autoDebitDay',
   'treatmentHistoryNote',
   'medicationHistoryNote',
   'isFavorite',

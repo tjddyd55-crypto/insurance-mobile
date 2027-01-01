@@ -12,6 +12,8 @@ export type CustomerNotesBag = {
   items: CustomerNote[];
   insuranceHistory: string;
   accountNumber: string;
+  /** 매월 자동이체 예정일(1~31). 미설정은 null */
+  autoDebitDay: number | null;
   treatmentHistoryNote: string;
   medicationHistoryNote: string;
 };

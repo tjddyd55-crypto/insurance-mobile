@@ -58,6 +58,7 @@ import {
 } from './customerInflowSource';
 import { CustomerAlertDatesEditor } from './CustomerAlertDatesEditor';
 import { CollapsibleFormSection } from './CollapsibleFormSection';
+import { buildAutoDebitDaySelectOptions } from './customerAutoDebitDay';
 import { DetailSubsectionLabel } from './CollapsibleDetailSection';
 import { CustomerCarsEditor } from './CustomerCarsEditor';
 import { CustomerFireInsuranceLocationsEditor } from './CustomerFireInsuranceLocationsEditor';
@@ -506,7 +507,7 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
               />
             </Inline>
             <View testID="customer-form-basic-embedded-reference-fields">
-              <DetailSubsectionLabel label="건강/보험 참고" />
+              <DetailSubsectionLabel label="건강/보험 참고" emphasis="body" />
               <TextField
                 label="수술·치료 관련"
                 multiline
@@ -521,7 +522,7 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
                 onChangeText={(value) => updateField('medicationHistoryNote', value)}
                 onFocus={revealOnInputFocus}
               />
-              <DetailSubsectionLabel label="보험 가입" />
+              <DetailSubsectionLabel label="보험 가입" emphasis="body" />
               <TextField
                 label="보험가입내역"
                 multiline
@@ -529,13 +530,21 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
                 onChangeText={(value) => updateField('insuranceHistory', value)}
                 onFocus={revealOnInputFocus}
               />
-              <DetailSubsectionLabel label="계좌" />
+              <DetailSubsectionLabel label="계좌" emphasis="body" />
               <TextField
                 label="계좌정보"
                 multiline
                 value={form.accountNumber}
                 onChangeText={(value) => updateField('accountNumber', value)}
                 onFocus={revealOnInputFocus}
+              />
+              <SelectField
+                label="자동이체일"
+                value={form.autoDebitDay}
+                options={buildAutoDebitDaySelectOptions()}
+                placeholder="미설정"
+                onChange={(value) => updateField('autoDebitDay', value)}
+                testID="customer-form-auto-debit-day-select"
               />
             </View>
           </FormSection>
