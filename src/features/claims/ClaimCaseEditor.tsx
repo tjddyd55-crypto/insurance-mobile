@@ -493,13 +493,41 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
     setSaved(false);
     setData((current) => ({ ...current, ...patch }));
   };
+  const swapBlocked = Object.keys(strokes).length > 0 || requests.some(row => row.generated)
+    || signatures.data?.requests.some(row => row.locked || row.requiredSigners.some(signer => signer.state === "signed"));
+  const swapPeople = () => {
+    if (!editable || busy || drawing || swapBlocked || data.contractorMode !== "different") return;
+    setSaveNotice(null);
+    setSaved(false);
+    setRemoteRoles({});
+    setRewriting([]);
+    setData(current => ({
+      ...current,
+      insured: current.contractor,
+      contractor: current.insured,
+    }));
+  };
   const person = (
     key: "insured" | "contractor" | "beneficiary",
     title: string,
     options?: { customerSearch?: boolean },
   ) => (
     <Stack gap="sm">
-      <AppText variant="label">{title}</AppText>
+      {key === "insured" && data.contractorMode === "different" ? (
+        <Stack gap="xs">
+          <Inline justify="space-between" wrap>
+            <AppText variant="label">{title}</AppText>
+            <Button label="⇅ 계약자와 교체" accessibilityLabel="피보험자와 계약자 교체"
+              size="sm" variant="secondary" onPress={swapPeople}
+              disabled={!editable || busy || drawing || swapBlocked ||
+                !data.insured.name?.trim() || !data.contractor.name?.trim()} />
+          </Inline>
+          <AppText variant="caption" color="textSecondary">
+            {swapBlocked ? "서명 또는 PDF가 있는 청구는 교체할 수 없습니다." :
+              "청구 이력은 처음 선택한 고객에게 남습니다."}
+          </AppText>
+        </Stack>
+      ) : <AppText variant="label">{title}</AppText>}
       {options?.customerSearch ? (
         <Button
           label="고객 검색"
@@ -870,7 +898,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
           return;
         }
         update({
-          [personSearch.key]: { name: fill.name, ssn: fill.ssn, phone: fill.phone },
+          [personSearch.key]: { ...fill },
         });
       }}
     />

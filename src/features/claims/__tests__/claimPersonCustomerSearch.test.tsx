@@ -45,7 +45,7 @@ beforeEach(() => {
     if (path.endsWith("/availability")) return { companies: [] } as never;
     if (path.endsWith("/signature-status")) return { requests: [] } as never;
     if (path.startsWith("/api/customers/search")) {
-      return [{ id: 5, name: "검색고객", phone: "01099998888", birthDate: "1988-01-02" }] as never;
+      return [{ id: 5, name: "검색고객", phone: "01099998888", gender: "female", birthDate: "1988-01-02" }] as never;
     }
     if (path === "/api/customers/5") {
       return { id: 5, name: "검색고객", phone: "01099998888", ssn: "8801021234567" } as never;
@@ -76,8 +76,16 @@ test("계약자 직접 입력에서 고객 검색으로 필드를 채운다", as
   fireEvent.press(ui.getAllByRole("button", { name: "고객 검색" })[0]);
   fireEvent.changeText(await ui.findByPlaceholderText("이름 · 연락처"), "검색");
   await waitFor(() => expect(ui.getByLabelText("검색고객 고객 선택")).toBeTruthy());
+  expect(ui.getByText("1988.01.02 · 여 · 010-9999-8888")).toBeTruthy();
   fireEvent.press(ui.getByLabelText("검색고객 고객 선택"));
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/api/customers/5", expect.anything()));
   expect(ui.getByDisplayValue("검색고객")).toBeTruthy();
+  expect(ui.getByDisplayValue("01099998888")).toBeTruthy();
+  const swap = () => fireEvent.press(ui.getByLabelText("피보험자와 계약자 교체"));
+  swap();
+  expect(ui.getByDisplayValue("010-9999-8888")).toBeTruthy();
+  expect(ui.getByDisplayValue("01011112222")).toBeTruthy();
+  swap();
+  expect(ui.getByDisplayValue("010-1111-2222")).toBeTruthy();
   expect(ui.getByDisplayValue("01099998888")).toBeTruthy();
 });

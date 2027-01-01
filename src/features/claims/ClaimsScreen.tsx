@@ -1,3 +1,4 @@
+import { ClaimCustomerResult, ClaimSearchField } from "./ClaimCustomerSearch";
 import { AgentClaimHistory } from "./AgentClaimHistory";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -29,7 +30,6 @@ import {
   Inline,
   Screen,
   Stack,
-  TextField,
   useAppTheme,
   type AppTheme,
 } from "../../design-system";
@@ -131,7 +131,7 @@ export function ClaimsScreen({
     return () => clearTimeout(timer);
   }, [mode, picker, search]);
   const customers = useQuery({
-    queryKey: ["claim-customer-search", submittedSearch],
+    queryKey: ["claim-customer-search", token, submittedSearch],
     queryFn: () => searchCustomers(token, submittedSearch, { limit: 30 }),
     enabled: Boolean(token && (picker || mode === "new") && submittedSearch),
   });
@@ -344,7 +344,7 @@ export function ClaimsScreen({
             <Stack gap="md" style={styles.listHeader}>
               {mode === "new" ? (
                 <Stack gap="xs">
-                  <TextField placeholder="고객명 또는 전화번호 검색" value={search}
+                  <ClaimSearchField value={search}
                     onChangeText={(value) => { setSearch(value); setSubmittedSearch(""); }} />
                   <Button label="신규 고객 등록" size="sm" variant="secondary"
                     onPress={() => router.push("/customers/new")} />
@@ -354,8 +354,7 @@ export function ClaimsScreen({
                 customers.isFetching ? <LoadingState compact message="고객 검색 중…" />
                   : customers.isError ? <AppText color="danger">고객을 검색하지 못했습니다.</AppText>
                   : customers.data?.length ? customers.data.map((row) => (
-                    <Button key={row.id} label={`${row.name} · ${formatCustomerPhone(row.phone)}`}
-                      variant="secondary" disabled={openEditor.isPending} onPress={() => {
+                    <ClaimCustomerResult key={row.id} customer={row} disabled={openEditor.isPending} onPress={() => {
                         setCustomerId(row.id);
                         openEditor.mutate({ kind: "new", customerId: row.id });
                       }} />
