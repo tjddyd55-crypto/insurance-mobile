@@ -55,12 +55,14 @@ function buildFaxDataVersion(
 }
 
 export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, customerSummary }: {
-  record: ClaimCase; token: string; onClose: () => void; onHistory?: () => void;
+  record: ClaimCase; token: string; onClose: () => void; onHistory?: (id: number | null) => void;
   customerSummary?: { name?: string | null; birthDate?: string | null; phone?: string | null };
 }) {
   const theme = useAppTheme();
   const queryClient = useQueryClient();
-  const customer = customerSummary ?? record.commonData.insured;
+  const [insuredId, setInsuredId] = useState(record.customerId);
+  const [linkedInsured, setLinkedInsured] = useState(record.commonData.insured);
+  const [contractorId, setContractorId] = useState<number | null>(null);
   const [attachmentChanges, setAttachmentChanges] = useState(false);
   const [attachments, setAttachments] = useState(record.attachments);
   const [requests, setRequests] = useState(record.requests);
@@ -68,10 +70,12 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
   const [fileNotice, setFileNotice] = useState("");
   const [editable, setEditable] = useState(record.editable !== false);
   const [caseId, setCaseId] = useState(record.id);
+  const persistedInsured = useRef(record.customerId);
   const caseIdRef = useRef(record.id);
   const creationRef = useRef<Promise<number> | null>(null);
   const path = `/api/insurance-claim/cases/${caseId}`;
   const [data, setData] = useState(record.commonData);
+  const customer = insuredId === record.customerId ? customerSummary ?? record.commonData.insured : data.insured;
   const [savedData, setSavedData] = useState(record.commonData);
   const [selected, setSelected] = useState(() => record.requests.map((item) => item.insuranceCompanyId));
   const [persistedCompanies, setPersistedCompanies] = useState(selected);
@@ -102,12 +106,18 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
   const visibleCompanies = scopedCompanies.filter((company, index) =>
     expandedTypes.has(activeCompanyType) || index < 10 || selected.includes(company.id));
   const [failedLogos, setFailedLogos] = useState<string[]>([]);
+  const identityChanged = data.insured.name.trim() !== linkedInsured.name.trim() ||
+    (data.insured.ssn ?? "").replace(/\D/g, "") !== (linkedInsured.ssn ?? "").replace(/\D/g, "");
   const ensureCasePath = async () => {
+    if (insuredId !== record.customerId && identityChanged) {
+      throw new Error("피보험자 정보가 변경되었습니다. 교체를 되돌린 뒤 계약자를 다시 검색해 주세요.");
+    }
     if (!caseIdRef.current) {
       creationRef.current ??= apiRequest<{ case: ClaimCase }>("/api/insurance-claim/cases", {
-        token, method: "POST", body: JSON.stringify({ customerId: record.customerId, entryType: "new" }),
+        token, method: "POST", body: JSON.stringify({ customerId: insuredId, entryType: "new" }),
       }).then(({ case: created }) => {
         if (!created.id) throw new Error("임시 청구 건을 만들지 못했습니다.");
+        persistedInsured.current = insuredId;
         caseIdRef.current = created.id;
         setCaseId(created.id);
         return created.id;
@@ -122,10 +132,21 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
     return status;
   };
   const save = useMutation({
-    mutationFn: async (includeSignatures: boolean = false) => {
+    mutationFn: async (mode: boolean | "attachments" = false) => {
+      const includeSignatures = mode === true;
       const savePath = await ensureCasePath();
+      if (persistedInsured.current !== insuredId) {
+        const moved = await apiRequest<{ case: ClaimCase }>(`${savePath}/insured`, {
+          token, method: "PATCH", body: JSON.stringify({
+            insuredCustomerId: insuredId, expectedCustomerId: persistedInsured.current, commonData: data,
+          }),
+        });
+        if (Number(moved.case.customerId) !== insuredId) throw new Error("피보험자를 확인할 수 없습니다. 청구를 다시 열어 주세요.");
+        persistedInsured.current = insuredId;
+        void queryClient.invalidateQueries({ queryKey: ["insurance-claim-cases"] });
+      }
       const original = persistedCompanies;
-      if (original.length !== selected.length || original.some((id) => !selected.includes(id))) {
+      if (mode !== "attachments" && (original.length !== selected.length || original.some((id) => !selected.includes(id)))) {
         await apiRequest(`${savePath}/companies`, { token, method: "PUT", body: JSON.stringify({ companyIds: selected }) });
         setPersistedCompanies(selected);
       }
@@ -174,8 +195,8 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
       return savePath;
     },
     onMutate: () => { setSaveNotice(null); setFileNotice(""); },
-    onSuccess: () => {
-      setSaved(true);
+    onSuccess: (_, mode) => {
+      setSaved(mode !== "attachments" || (persistedCompanies.length === selected.length && selected.every(id => persistedCompanies.includes(id))));
       setAttachmentChanges(false);
       void queryClient.invalidateQueries({ queryKey: ["claim-signature-status", caseIdRef.current] });
     },
@@ -312,7 +333,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
         }));
       }
       appendPickedFiles(body, "files", pickedFiles);
-      const currentPath = !saved || attachmentChanges ? await save.mutateAsync(false) : await ensureCasePath();
+      const currentPath = !saved || attachmentChanges ? await save.mutateAsync("attachments") : await ensureCasePath();
       return apiRequest<{ case: ClaimCase }>(`${currentPath}/attachments`, {
         token,
         method: "POST",
@@ -323,15 +344,15 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
     onSuccess: (result) => { if (result) { setAttachments(result.case.attachments); setRequests(result.case.requests); } },
   });
   const appFiles = useQuery({
-    queryKey: ["insurance-claim-app-requests", token, record.customerId],
-    enabled: Boolean(record.customerId && appAttachmentPicker),
+    queryKey: ["insurance-claim-app-requests", token, insuredId],
+    enabled: Boolean(insuredId && appAttachmentPicker),
     queryFn: () => apiRequest<{ requests: { id: number; title: string | null; submittedAt: string | null; files: { id: number; fileName: string; contentType: string }[] }[] }>(
-      `/api/insurance-claim/customers/${record.customerId}/app-requests`, { token },
+      `/api/insurance-claim/customers/${insuredId}/app-requests`, { token },
     ),
   });
   const importFile = useMutation({
     mutationFn: async (fileIds: number[]) => {
-      const currentPath = !saved || attachmentChanges ? await save.mutateAsync(false) : await ensureCasePath();
+      const currentPath = !saved || attachmentChanges ? await save.mutateAsync("attachments") : await ensureCasePath();
       return apiRequest<{ case: ClaimCase; added: number; skipped: { fileId: number; reason: string }[] }>(`${currentPath}/attachments/import-app`, {
         token, method: "POST", body: JSON.stringify({ fileIds: [...new Set(fileIds)] }),
       });
@@ -493,13 +514,53 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
     setSaved(false);
     setData((current) => ({ ...current, ...patch }));
   };
+  const intake = Boolean(caseId && (!record.id || record.entryType === "new" || record.entryType === "customer_app"));
+  const swapReason = (!intake && caseId) || requests.length || persistedCompanies.length || Object.keys(strokes).length
+    ? "보험사 저장 및 서명 전 청구에서 교체할 수 있습니다."
+    : intake && (!signatures.isSuccess || signatures.isFetching || signatures.data.requests.length)
+      ? "서명 상태를 확인한 후 교체할 수 있습니다."
+    : !data.contractor.name?.trim() || !contractorId
+      ? "교체하려면 계약자를 고객 검색에서 선택해 주세요."
+      : !data.insured.name?.trim() || !insuredId
+        ? "피보험자 정보를 먼저 확인해 주세요."
+        : insuredId === contractorId ? "서로 다른 고객을 선택해 주세요." : "";
+  const swapPeople = () => {
+    if (!editable || busy || drawing || swapReason || (!intake && caseIdRef.current) || creationRef.current ||
+        data.contractorMode !== "different" || !contractorId || !insuredId) return;
+    setSaveNotice(null);
+    setSaved(false);
+    setRemoteRoles({});
+    setRewriting([]);
+    setAppAttachmentIds([]);
+    setAppAttachmentPicker(false);
+    setLinkedInsured(data.contractor);
+    setInsuredId(contractorId);
+    setContractorId(identityChanged ? null : insuredId);
+    setData(current => ({
+      ...current,
+      insured: { ...current.contractor, customerId: contractorId },
+      contractor: { ...current.insured, customerId: insuredId },
+    }));
+  };
   const person = (
     key: "insured" | "contractor" | "beneficiary",
     title: string,
     options?: { customerSearch?: boolean },
   ) => (
     <Stack gap="sm">
-      <AppText variant="label">{title}</AppText>
+      {key === "insured" && data.contractorMode === "different" ? (
+        <Stack gap="xs">
+          <Inline justify="space-between" wrap>
+            <AppText variant="label">{title}</AppText>
+            <Button label="⇅ 계약자와 교체" accessibilityLabel="피보험자와 계약자 교체"
+              size="sm" variant="secondary" onPress={swapPeople}
+              disabled={!editable || busy || drawing || Boolean(swapReason)} />
+          </Inline>
+          <AppText variant="caption" color="textSecondary">
+            {swapReason || "첨부는 유지되고 청구 이력은 저장 시 피보험자에게 남습니다."}
+          </AppText>
+        </Stack>
+      ) : <AppText variant="label">{title}</AppText>}
       {options?.customerSearch ? (
         <Button
           label="고객 검색"
@@ -515,7 +576,10 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
           secureTextEntry={key !== "insured" && field === "ssn"}
           keyboardType={field === "name" ? "default" : "number-pad"}
           editable={editable && !busy}
-          onChangeText={(value) => update({ [key]: { ...data[key], [field]: value } })} />
+          onChangeText={(value) => {
+            if (key === "contractor" && field !== "phone") setContractorId(null);
+            update({ [key]: { ...data[key], [field]: value } });
+          }} />
       ))}
     </Stack>
   );
@@ -558,7 +622,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
             {customer.birthDate || customer.phone ? <AppText variant="caption">
               {[customer.birthDate?.replace(/-/g, "."), customer.phone && formatCustomerPhone(customer.phone)].filter(Boolean).join(" · ")}
             </AppText> : null}
-            <Button label="고객 통합 이력" variant="secondary" disabled={busy} onPress={() => closeEditor(onHistory)} />
+            <Button label="고객 통합 이력" variant="secondary" disabled={busy} onPress={() => closeEditor(() => onHistory(persistedInsured.current))} />
           </ClaimSection>
           <ClaimSection>
             <AppText variant="label">보험회사 선택</AppText>
@@ -719,7 +783,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
             <Button label="카메라 촬영" variant="secondary" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("camera")} />
             <Button label="갤러리 사진 선택" variant="secondary" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("gallery")} />
             <Button label="PDF 파일 선택" variant="secondary" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("files")} />
-            <Button label="고객앱 청구 첨부파일 가져오기" variant="secondary" disabled={!editable || !record.customerId || busy || drawing}
+            <Button label="고객앱 청구 첨부파일 가져오기" variant="secondary" disabled={!editable || !insuredId || busy || drawing}
             onPress={() => setAppAttachmentPicker(open => !open)} />
             {appAttachmentPicker ? <Card variant="outlined" padding="sm"><Stack gap="sm">
             {appFiles.isPending ? <AppText>고객앱 청구 접수 내역을 불러오는 중…</AppText> : null}
@@ -732,7 +796,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
               {item.files.map(file => {
                 const checked = appAttachmentIds.includes(file.id);
                 const alreadyAttached = attachments.some(existing => existing.customerFileId === file.id);
-                const url = `/api/insurance-claim/customers/${record.customerId}/app-files/${file.id}`;
+                const url = `/api/insurance-claim/customers/${insuredId}/app-files/${file.id}`;
                 return (
                   <CustomerAppAttachmentFileRow key={file.id} file={file} checked={checked} alreadyAttached={alreadyAttached}
                     selectionDisabled={busy}
@@ -747,8 +811,16 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
             <Button label={`선택 파일 ${appAttachmentIds.length}개 추가`} disabled={busy || !appAttachmentIds.length}
               loading={importFile.isPending} onPress={() => importFile.mutate(appAttachmentIds)} />
             </Stack></Card> : null}
-            {attachments.length > 0 ? <Button label="첨부 전체 제외" variant="secondary" disabled={!editable || busy}
-            onPress={() => changeAttachments([])} /> : null}
+            {attachments.length > 0 ? <Button label={`첨부파일 전체 삭제 (${attachments.length}개)`} variant="secondary" disabled={!editable || busy || drawing}
+            onPress={() => Alert.alert("첨부파일 전체 삭제", `이 청구에서 첨부파일 ${attachments.length}개를 모두 삭제할까요? 고객앱과 기기의 원본은 유지됩니다.`, [
+              { text: "취소", style: "cancel" },
+              { text: "전체 삭제", style: "destructive", onPress: () => {
+                setAttachmentViewerIndex(null);
+                setAppAttachmentIds([]);
+                setFileNotice("");
+                changeAttachments([]);
+              } },
+            ], { cancelable: false })} /> : null}
             {pickFiles.isError ? <AppText color="textSecondary">{pickFiles.error.message || "첨부자료를 올리지 못했습니다."}</AppText> : null}
             {attachmentChanges ? <AppText variant="caption">첨부 변경 사항은 다음 저장·첨부 또는 청구서 보기·팩스 발송 시 반영됩니다.</AppText> : null}
             {importFile.isError ? <AppText color="textSecondary">고객 파일을 불러오지 못했습니다.</AppText> : null}
@@ -869,8 +941,9 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
           });
           return;
         }
+        if (personSearch.key === "contractor") setContractorId(fill.customerId);
         update({
-          [personSearch.key]: { name: fill.name, ssn: fill.ssn, phone: fill.phone },
+          [personSearch.key]: { name: fill.name, ssn: fill.ssn, phone: fill.phone, birthDate: fill.birthDate },
         });
       }}
     />

@@ -15,6 +15,8 @@ export type Request = { id: number; insuranceCompanyId: number; companyName: str
 export type ClaimCase = {
   id: number;
   customerId: number | null;
+  customerClaimRequestId?: number | null;
+  entryType?: string;
   status?: string;
   editable?: boolean;
   commonData: CommonData;
