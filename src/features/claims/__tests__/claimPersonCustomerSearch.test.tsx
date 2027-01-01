@@ -93,7 +93,7 @@ test("계약자 직접 입력에서 고객 검색으로 필드를 채운다", as
   fireEvent.press(ui.getAllByRole("button", { name: "저장" }).at(-1)!);
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/api/insurance-claim/cases",
     expect.objectContaining({ method: "POST", body: JSON.stringify({ customerId: 5, entryType: "new" }) })));
-  await waitFor(() => expect(ui.getByLabelText("피보험자와 계약자 교체").props.accessibilityState.disabled).toBe(true));
+  await waitFor(() => expect(ui.getByLabelText("피보험자와 계약자 교체").props.accessibilityState.disabled).toBe(false));
 });
 test("고객앱 접수에서 두 번 교체해도 첨부를 유지하고 같은 건에 새 피보험자를 저장한다", async () => {
   jest.clearAllMocks();
@@ -134,6 +134,7 @@ test("고객앱 접수에서 두 번 교체해도 첨부를 유지하고 같은 
   expect(ui.getByDisplayValue("010-1111-2222")).toBeTruthy();
   swap();
   expect(ui.getByText("접수.pdf")).toBeTruthy();
+  expect(ui.getByText("첨부파일 전체 삭제 (1개)")).toBeTruthy();
   fireEvent.press(ui.getAllByRole("button", { name: "저장" }).at(-1)!);
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/api/insurance-claim/cases/12/insured",
     expect.objectContaining({ method: "PATCH", body: expect.stringContaining('"insuredCustomerId":5') })));

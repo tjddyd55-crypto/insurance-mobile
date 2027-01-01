@@ -132,7 +132,8 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
     return status;
   };
   const save = useMutation({
-    mutationFn: async (includeSignatures: boolean = false) => {
+    mutationFn: async (mode: boolean | "attachments" = false) => {
+      const includeSignatures = mode === true;
       const savePath = await ensureCasePath();
       if (persistedInsured.current !== insuredId) {
         const moved = await apiRequest<{ case: ClaimCase }>(`${savePath}/insured`, {
@@ -145,7 +146,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
         void queryClient.invalidateQueries({ queryKey: ["insurance-claim-cases"] });
       }
       const original = persistedCompanies;
-      if (original.length !== selected.length || original.some((id) => !selected.includes(id))) {
+      if (mode !== "attachments" && (original.length !== selected.length || original.some((id) => !selected.includes(id)))) {
         await apiRequest(`${savePath}/companies`, { token, method: "PUT", body: JSON.stringify({ companyIds: selected }) });
         setPersistedCompanies(selected);
       }
@@ -194,8 +195,8 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
       return savePath;
     },
     onMutate: () => { setSaveNotice(null); setFileNotice(""); },
-    onSuccess: () => {
-      setSaved(true);
+    onSuccess: (_, mode) => {
+      setSaved(mode !== "attachments" || (persistedCompanies.length === selected.length && selected.every(id => persistedCompanies.includes(id))));
       setAttachmentChanges(false);
       void queryClient.invalidateQueries({ queryKey: ["claim-signature-status", caseIdRef.current] });
     },
@@ -332,7 +333,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
         }));
       }
       appendPickedFiles(body, "files", pickedFiles);
-      const currentPath = !saved || attachmentChanges ? await save.mutateAsync(false) : await ensureCasePath();
+      const currentPath = !saved || attachmentChanges ? await save.mutateAsync("attachments") : await ensureCasePath();
       return apiRequest<{ case: ClaimCase }>(`${currentPath}/attachments`, {
         token,
         method: "POST",
@@ -351,7 +352,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
   });
   const importFile = useMutation({
     mutationFn: async (fileIds: number[]) => {
-      const currentPath = !saved || attachmentChanges ? await save.mutateAsync(false) : await ensureCasePath();
+      const currentPath = !saved || attachmentChanges ? await save.mutateAsync("attachments") : await ensureCasePath();
       return apiRequest<{ case: ClaimCase; added: number; skipped: { fileId: number; reason: string }[] }>(`${currentPath}/attachments/import-app`, {
         token, method: "POST", body: JSON.stringify({ fileIds: [...new Set(fileIds)] }),
       });
@@ -513,9 +514,9 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
     setSaved(false);
     setData((current) => ({ ...current, ...patch }));
   };
-  const intake = record.entryType === "customer_app" && Boolean(record.customerClaimRequestId);
-  const swapReason = (!intake && (caseId || attachments.length)) || requests.length || persistedCompanies.length || Object.keys(strokes).length
-    ? "신규 청구 또는 보험사 저장 전 고객앱 접수 건에서 교체할 수 있습니다."
+  const intake = Boolean(caseId && (!record.id || record.entryType === "new" || record.entryType === "customer_app"));
+  const swapReason = (!intake && caseId) || requests.length || persistedCompanies.length || Object.keys(strokes).length
+    ? "보험사 저장 및 서명 전 청구에서 교체할 수 있습니다."
     : intake && (!signatures.isSuccess || signatures.isFetching || signatures.data.requests.length)
       ? "서명 상태를 확인한 후 교체할 수 있습니다."
     : !data.contractor.name?.trim() || !contractorId
@@ -810,8 +811,16 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
             <Button label={`선택 파일 ${appAttachmentIds.length}개 추가`} disabled={busy || !appAttachmentIds.length}
               loading={importFile.isPending} onPress={() => importFile.mutate(appAttachmentIds)} />
             </Stack></Card> : null}
-            {attachments.length > 0 ? <Button label="첨부 전체 제외" variant="secondary" disabled={!editable || busy}
-            onPress={() => changeAttachments([])} /> : null}
+            {attachments.length > 0 ? <Button label={`첨부파일 전체 삭제 (${attachments.length}개)`} variant="secondary" disabled={!editable || busy || drawing}
+            onPress={() => Alert.alert("첨부파일 전체 삭제", `이 청구에서 첨부파일 ${attachments.length}개를 모두 삭제할까요? 고객앱과 기기의 원본은 유지됩니다.`, [
+              { text: "취소", style: "cancel" },
+              { text: "전체 삭제", style: "destructive", onPress: () => {
+                setAttachmentViewerIndex(null);
+                setAppAttachmentIds([]);
+                setFileNotice("");
+                changeAttachments([]);
+              } },
+            ], { cancelable: false })} /> : null}
             {pickFiles.isError ? <AppText color="textSecondary">{pickFiles.error.message || "첨부자료를 올리지 못했습니다."}</AppText> : null}
             {attachmentChanges ? <AppText variant="caption">첨부 변경 사항은 다음 저장·첨부 또는 청구서 보기·팩스 발송 시 반영됩니다.</AppText> : null}
             {importFile.isError ? <AppText color="textSecondary">고객 파일을 불러오지 못했습니다.</AppText> : null}
