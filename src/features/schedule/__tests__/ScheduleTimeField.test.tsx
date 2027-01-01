@@ -30,7 +30,8 @@ describe('일정 시각 선택', () => {
     expect(onChange).toHaveBeenCalledWith('10:00');
     fireEvent.press(ui.getByRole('button', { name: '분 올리기' }));
     expect(onChange).toHaveBeenCalledWith('09:01');
-    fireEvent.press(ui.getByRole('button', { name: '오후' }));
+    expect(ui.getByRole('radio', { name: '오전', checked: true })).toBeTruthy();
+    fireEvent.press(ui.getByRole('radio', { name: '오후', checked: false }));
     expect(onChange).toHaveBeenCalledWith('21:00');
   });
 
