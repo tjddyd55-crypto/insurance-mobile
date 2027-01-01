@@ -68,11 +68,11 @@ test("계약자 직접 입력에서 고객 검색으로 필드를 채운다", as
     </SafeAreaProvider>,
   );
   const contractor = () => ui.getAllByRole("radio", { name: "직접 입력" })[0];
-  expect(contractor()).toHaveAccessibilityState({ checked: true });
+  expect(contractor().props.accessibilityState.checked).toBe(true);
   fireEvent.press(ui.getByRole("radio", { name: "피보험자와 동일" }));
-  expect(contractor()).toHaveAccessibilityState({ checked: false });
+  expect(contractor().props.accessibilityState.checked).toBe(false);
   fireEvent.press(contractor());
-  expect(contractor()).toHaveAccessibilityState({ checked: true });
+  expect(contractor().props.accessibilityState.checked).toBe(true);
   fireEvent.press(ui.getAllByRole("button", { name: "고객 검색" })[0]);
   fireEvent.changeText(await ui.findByPlaceholderText("이름 · 연락처"), "검색");
   await waitFor(() => expect(ui.getByLabelText("검색고객 고객 선택")).toBeTruthy());
