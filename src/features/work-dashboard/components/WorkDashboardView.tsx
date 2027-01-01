@@ -495,7 +495,7 @@ function Panel({
         <Inline justify="space-between" align="center">
           <Inline align="center" gap="xs" style={{ flex: 1, minWidth: 0 }}><DashboardIcon title={title} /><AppText variant="heading" style={{ flexShrink: 1 }}>{title}</AppText></Inline>
           {onViewAll ? (
-            <Pressable accessibilityRole="button" onPress={onViewAll}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${title} 전체 보기`} onPress={onViewAll}>
               <AppText variant="caption" color="brandStrong">
                 전체 보기 ›
               </AppText>
