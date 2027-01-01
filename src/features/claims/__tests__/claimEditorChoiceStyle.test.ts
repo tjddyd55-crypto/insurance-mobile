@@ -2,8 +2,12 @@ import { lightTheme } from "../../../design-system";
 import { claimEditorChoiceLabelStyle, claimEditorChoiceSurface } from "../claimEditorChoiceStyle";
 
 describe("claimEditorChoiceSurface", () => {
-  it("unchecked는 추가 스타일 없음", () => {
-    expect(claimEditorChoiceSurface(lightTheme, false)).toEqual({});
+  it("미선택도 동일한 배경과 테두리 너비를 유지한다", () => {
+    expect(claimEditorChoiceSurface(lightTheme, false)).toEqual({
+      backgroundColor: lightTheme.colors.surface,
+      borderColor: lightTheme.colors.border,
+      borderWidth: 1,
+    });
   });
 
   it("checked는 연한 표면과 진한 테두리", () => {
