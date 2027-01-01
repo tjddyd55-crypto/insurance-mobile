@@ -14,8 +14,8 @@ describe("claimEditorChoiceSurface", () => {
     expect(style.borderColor).not.toBe(lightTheme.colors.primary);
   });
 
-  it("선택된 라벨은 더 굵게 표시한다", () => {
-    expect(claimEditorChoiceLabelStyle(true).fontWeight).toBe("700");
-    expect(claimEditorChoiceLabelStyle(false).fontWeight).toBe("500");
+  it("선택·미선택 라벨 모두 버튼 글꼴 두께 600을 쓴다", () => {
+    expect(claimEditorChoiceLabelStyle(true).fontWeight).toBe("600");
+    expect(claimEditorChoiceLabelStyle(false).fontWeight).toBe("600");
   });
 });

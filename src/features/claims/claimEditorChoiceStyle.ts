@@ -16,6 +16,6 @@ export function claimEditorChoiceSurface(
 }
 
 /** Claim editor only — selected choice label emphasis without global typography changes. */
-export function claimEditorChoiceLabelStyle(checked: boolean): TextStyle {
-  return checked ? { fontWeight: "700" } : { fontWeight: "500" };
+export function claimEditorChoiceLabelStyle(_checked: boolean): TextStyle {
+  return { fontWeight: "600" };
 }

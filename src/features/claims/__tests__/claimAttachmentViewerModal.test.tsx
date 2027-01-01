@@ -87,3 +87,13 @@ test("이미지는 확대 보기 대신 뷰어 내 축소·확대 버튼을 제�
   fireEvent.press(ui.getByRole("button", { name: "확대" }));
   expect(ui.getByText(/확대 125%/)).toBeTruthy();
 });
+
+test("이미지 확대 시 가로·세로 스크롤을 모두 제공한다", async () => {
+  const ui = renderViewer({ fileName: "scan.jpg", contentType: "image/jpeg" });
+  await waitFor(() => expect(ui.getByTestId("claim-attach-image-scroll-y")).toBeTruthy());
+  expect(ui.getByTestId("claim-attach-image-scroll-x").props.horizontal).toBe(true);
+  fireEvent.press(ui.getByRole("button", { name: "확대" }));
+  await waitFor(() => expect(ui.getByText(/확대 125%/)).toBeTruthy());
+  expect(ui.getByTestId("claim-attach-image-scroll-x")).toBeTruthy();
+  expect(ui.getByTestId("claim-attach-image-scroll-y")).toBeTruthy();
+});

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert, Switch, View } from "react-native";
 import { AppText, Button, TextField, Card, Screen, Stack } from "../../design-system";
 import { KeyboardAwareModal } from "../../design-system/components/KeyboardAwareModal";
@@ -32,13 +32,21 @@ export function FaxPanel({
   onOpenFlowConsumed?: (nonce: number) => void;
   onFlowBlocked?: (message: string) => void;
 }) {
-  const f = useFax(token, id, dataVersion);
+  const f = useFax(token, id, dataVersion, openFlowNonce);
   const [mode, open] = useState<number | null>(null);
   const [history, show] = useState(false);
   const consumedOpenFlow = useRef(consumedOpenFlowNonce);
+  const awaitingMetaForNonce = useRef(0);
+  const metaFetchStarted = useRef(false);
   useEffect(() => {
     consumedOpenFlow.current = Math.max(consumedOpenFlow.current, consumedOpenFlowNonce);
   }, [consumedOpenFlowNonce]);
+  useLayoutEffect(() => {
+    if (openFlowNonce > consumedOpenFlow.current) {
+      awaitingMetaForNonce.current = openFlowNonce;
+      metaFetchStarted.current = false;
+    }
+  }, [openFlowNonce, consumedOpenFlowNonce]);
   const scopedDocs = useMemo(() => {
     const ids = requestIds?.length ? new Set(requestIds) : null;
     return ids ? f.docs.filter((d) => ids.has(d.request)) : f.docs;
@@ -70,7 +78,14 @@ export function FaxPanel({
 
   useEffect(() => {
     if (!openFlowNonce || openFlowNonce <= consumedOpenFlow.current) return;
-    if (f.loading) return;
+    if (awaitingMetaForNonce.current === openFlowNonce) {
+      if (f.loading) {
+        metaFetchStarted.current = true;
+        return;
+      }
+      if (!metaFetchStarted.current) return;
+      awaitingMetaForNonce.current = 0;
+    }
     if (f.enabled === undefined && !f.error) return;
 
     const finish = (message?: string) => {

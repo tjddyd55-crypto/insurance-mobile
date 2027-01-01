@@ -275,6 +275,54 @@ describe("FaxPanel", () => {
     expect(onOpenFlowConsumed).toHaveBeenCalledWith(2);
   });
 
+  test("조회 실패 후 새 openFlowNonce면 재조회하고 성공 시 모달을 연다", async () => {
+    request
+      .mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValue(mockFaxResponse({ mockMode: true }));
+
+    const onFlowBlocked = jest.fn();
+    const onOpenFlowConsumed = jest.fn();
+    const first = renderPanel(
+      <FaxPanel
+        token="t"
+        id={CASE_ID}
+        summary
+        openFlowNonce={1}
+        onFlowBlocked={onFlowBlocked}
+        onOpenFlowConsumed={onOpenFlowConsumed}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(onFlowBlocked).toHaveBeenCalledWith("팩스 상태를 조회하지 못했습니다."),
+    );
+    expect(onOpenFlowConsumed).toHaveBeenCalledWith(1);
+    expect(first.queryByText("팩스 발송 · 모의 테스트")).toBeNull();
+    first.unmount();
+    onFlowBlocked.mockClear();
+    onOpenFlowConsumed.mockClear();
+
+    const second = renderPanel(
+      <FaxPanel
+        token="t"
+        id={CASE_ID}
+        summary
+        openFlowNonce={2}
+        consumedOpenFlowNonce={1}
+        onFlowBlocked={onFlowBlocked}
+        onOpenFlowConsumed={onOpenFlowConsumed}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(second.getByText("팩스 발송 · 모의 테스트")).toBeTruthy(),
+    );
+    expect(onFlowBlocked).not.toHaveBeenCalled();
+    expect(onOpenFlowConsumed).toHaveBeenCalledWith(2);
+    const getCalls = request.mock.calls.filter(([path]) => path === FAX_PATH).length;
+    expect(getCalls).toBeGreaterThanOrEqual(2);
+  });
+
   test("enabled false일 때 비활성 안내", async () => {
     request.mockResolvedValue(mockFaxResponse({ enabled: false, docs: [] }));
 

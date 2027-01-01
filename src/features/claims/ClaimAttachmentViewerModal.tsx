@@ -122,6 +122,7 @@ export function ClaimAttachmentViewerModal({
   const activeScale = isPdf ? pdfScale : imageScale;
   const canZoomOut = activeScale > CLAIM_ATTACHMENT_ZOOM_MIN + 0.01;
   const canZoomIn = activeScale < CLAIM_ATTACHMENT_ZOOM_MAX - 0.01;
+  const imageZoomed = !isPdf && imageScale > CLAIM_ATTACHMENT_PDF_FIT + 0.01;
 
   const frameWidth =
     viewport.width ||
@@ -217,33 +218,47 @@ export function ClaimAttachmentViewerModal({
           ) : null}
           {localUri && !isPdf ? (
             <ScrollView
+              testID="claim-attach-image-scroll-y"
               style={styles.imageScroll}
-              contentContainerStyle={styles.imageScrollContent}
-              maximumZoomScale={CLAIM_ATTACHMENT_ZOOM_MAX}
-              minimumZoomScale={CLAIM_ATTACHMENT_ZOOM_MIN}
-              centerContent
-              bouncesZoom
-              showsHorizontalScrollIndicator
+              contentContainerStyle={[
+                styles.imageScrollContent,
+                { minHeight: frameHeight },
+                !imageZoomed && styles.imageScrollCentered,
+              ]}
               showsVerticalScrollIndicator
+              nestedScrollEnabled
             >
-              <View
-                style={{
-                  width: frameWidth * imageScale,
-                  height: frameHeight * imageScale,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
+              <ScrollView
+                testID="claim-attach-image-scroll-x"
+                horizontal
+                style={{ width: frameWidth }}
+                contentContainerStyle={[
+                  styles.imageScrollContent,
+                  { minWidth: frameWidth },
+                  !imageZoomed && styles.imageScrollCentered,
+                ]}
+                showsHorizontalScrollIndicator
+                nestedScrollEnabled
               >
-                <Image
-                  source={{ uri: localUri }}
-                  resizeMode="contain"
+                <View
                   style={{
-                    width: quarter ? frameHeight * imageScale : frameWidth * imageScale,
-                    height: quarter ? frameWidth * imageScale : frameHeight * imageScale,
-                    transform: [{ rotate: `${rotation}deg` }],
+                    width: frameWidth * imageScale,
+                    height: frameHeight * imageScale,
+                    alignItems: "center",
+                    justifyContent: "center",
                   }}
-                />
-              </View>
+                >
+                  <Image
+                    source={{ uri: localUri }}
+                    resizeMode="contain"
+                    style={{
+                      width: quarter ? frameHeight * imageScale : frameWidth * imageScale,
+                      height: quarter ? frameWidth * imageScale : frameHeight * imageScale,
+                      transform: [{ rotate: `${rotation}deg` }],
+                    }}
+                  />
+                </View>
+              </ScrollView>
             </ScrollView>
           ) : null}
         </View>
@@ -277,6 +292,7 @@ const styles = StyleSheet.create({
   },
   pdf: { flex: 1, width: "100%", height: "100%" },
   imageScroll: { flex: 1, width: "100%" },
-  imageScrollContent: { flexGrow: 1, alignItems: "center", justifyContent: "center" },
+  imageScrollContent: { flexGrow: 1 },
+  imageScrollCentered: { alignItems: "center", justifyContent: "center" },
   zoomHint: { textAlign: "center" },
 });
