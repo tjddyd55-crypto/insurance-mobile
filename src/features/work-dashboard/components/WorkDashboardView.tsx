@@ -493,7 +493,7 @@ function Panel({
     <Card variant="outlined" style={[styles.panel, { borderColor: accent(title)[2] }]}>
       <Stack gap="sm">
         <Inline justify="space-between" align="center">
-          <Inline align="center" gap="xs"><DashboardIcon title={title} /><AppText variant="heading">{title}</AppText></Inline>
+          <Inline align="center" gap="xs" style={{ flex: 1, minWidth: 0 }}><DashboardIcon title={title} /><AppText variant="heading" style={{ flexShrink: 1 }}>{title}</AppText></Inline>
           {onViewAll ? (
             <Pressable accessibilityRole="button" onPress={onViewAll}>
               <AppText variant="caption" color="brandStrong">
@@ -530,7 +530,7 @@ function SummaryRow({
     return <Pressable disabled={!enabled || unavailable} accessibilityRole="button" onPress={onPress}
       style={{ flex: 1, alignItems: 'center', gap: 5 }}>
       <AppText variant="caption">{label}</AppText>
-      <AppText variant="heading" style={{ color: '#9564dc' }}>{countText}</AppText>
+      <AppText variant="heading" color={unavailable ? 'textMuted' : 'brandStrong'}>{countText}</AppText>
     </Pressable>;
   }
   const row = (
