@@ -95,3 +95,49 @@ test("계약자 직접 입력에서 고객 검색으로 필드를 채운다", as
     expect.objectContaining({ method: "POST", body: JSON.stringify({ customerId: 5, entryType: "new" }) })));
   await waitFor(() => expect(ui.getByLabelText("피보험자와 계약자 교체").props.accessibilityState.disabled).toBe(true));
 });
+test("고객앱 접수에서 두 번 교체해도 첨부를 유지하고 같은 건에 새 피보험자를 저장한다", async () => {
+  jest.clearAllMocks();
+  const attachments = [{ id: "original", customerFileId: 99, fileName: "접수.pdf", contentType: "application/pdf" }];
+  const linked = { ...record, id: 12, entryType: "customer_app", customerClaimRequestId: 77, attachments };
+  const ui = render(
+    <SafeAreaProvider initialMetrics={{
+      frame: { x: 0, y: 0, width: 390, height: 844 },
+      insets: { left: 0, right: 0, top: 0, bottom: 0 },
+    }}>
+      <DesignSystemProvider>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ClaimCaseEditor record={linked} token="token" onClose={jest.fn()} />
+        </QueryClientProvider>
+      </DesignSystemProvider>
+    </SafeAreaProvider>,
+  );
+  const contractor = () => ui.getAllByRole("radio", { name: "직접 입력" })[0];
+  expect(contractor().props.accessibilityState.checked).toBe(true);
+  fireEvent.press(ui.getByRole("radio", { name: "피보험자와 동일" }));
+  expect(contractor().props.accessibilityState.checked).toBe(false);
+  fireEvent.press(contractor());
+  expect(contractor().props.accessibilityState.checked).toBe(true);
+  expect(ui.getByLabelText("피보험자와 계약자 교체").props.accessibilityState.disabled).toBe(true);
+  fireEvent.press(ui.getAllByRole("button", { name: "고객 검색" })[0]);
+  fireEvent.changeText(await ui.findByPlaceholderText("이름 · 연락처"), "검색");
+  await waitFor(() => expect(ui.getByLabelText("검색고객 고객 선택")).toBeTruthy());
+  expect(ui.getByText("1988.01.02 · 여 · 010-9999-8888")).toBeTruthy();
+  fireEvent.press(ui.getByLabelText("검색고객 고객 선택"));
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/api/customers/5", expect.anything()));
+  expect(ui.getByDisplayValue("검색고객")).toBeTruthy();
+  expect(ui.getByDisplayValue("01099998888")).toBeTruthy();
+
+  await waitFor(() => expect(ui.getByLabelText("피보험자와 계약자 교체").props.accessibilityState.disabled).toBe(false));
+  const swap = () => fireEvent.press(ui.getByLabelText("피보험자와 계약자 교체"));
+  swap();
+  swap();
+  expect(ui.getByDisplayValue("010-1111-2222")).toBeTruthy();
+  swap();
+  expect(ui.getByText("접수.pdf")).toBeTruthy();
+  fireEvent.press(ui.getAllByRole("button", { name: "저장" }).at(-1)!);
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/api/insurance-claim/cases/12/insured",
+    expect.objectContaining({ method: "PATCH", body: expect.stringContaining('"insuredCustomerId":5') })));
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/api/insurance-claim/cases/12",
+    expect.objectContaining({ method: "PATCH", body: expect.stringContaining('"customerFileId":99') })));
+  expect(apiRequest).not.toHaveBeenCalledWith("/api/insurance-claim/cases", expect.anything());
+});

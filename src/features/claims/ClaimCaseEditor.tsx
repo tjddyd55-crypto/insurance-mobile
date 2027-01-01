@@ -55,7 +55,7 @@ function buildFaxDataVersion(
 }
 
 export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, customerSummary }: {
-  record: ClaimCase; token: string; onClose: () => void; onHistory?: () => void;
+  record: ClaimCase; token: string; onClose: () => void; onHistory?: (id: number | null) => void;
   customerSummary?: { name?: string | null; birthDate?: string | null; phone?: string | null };
 }) {
   const theme = useAppTheme();
@@ -70,6 +70,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
   const [fileNotice, setFileNotice] = useState("");
   const [editable, setEditable] = useState(record.editable !== false);
   const [caseId, setCaseId] = useState(record.id);
+  const persistedInsured = useRef(record.customerId);
   const caseIdRef = useRef(record.id);
   const creationRef = useRef<Promise<number> | null>(null);
   const path = `/api/insurance-claim/cases/${caseId}`;
@@ -116,6 +117,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
         token, method: "POST", body: JSON.stringify({ customerId: insuredId, entryType: "new" }),
       }).then(({ case: created }) => {
         if (!created.id) throw new Error("임시 청구 건을 만들지 못했습니다.");
+        persistedInsured.current = insuredId;
         caseIdRef.current = created.id;
         setCaseId(created.id);
         return created.id;
@@ -132,6 +134,16 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
   const save = useMutation({
     mutationFn: async (includeSignatures: boolean = false) => {
       const savePath = await ensureCasePath();
+      if (persistedInsured.current !== insuredId) {
+        const moved = await apiRequest<{ case: ClaimCase }>(`${savePath}/insured`, {
+          token, method: "PATCH", body: JSON.stringify({
+            insuredCustomerId: insuredId, expectedCustomerId: persistedInsured.current, commonData: data,
+          }),
+        });
+        if (Number(moved.case.customerId) !== insuredId) throw new Error("피보험자를 확인할 수 없습니다. 청구를 다시 열어 주세요.");
+        persistedInsured.current = insuredId;
+        void queryClient.invalidateQueries({ queryKey: ["insurance-claim-cases"] });
+      }
       const original = persistedCompanies;
       if (original.length !== selected.length || original.some((id) => !selected.includes(id))) {
         await apiRequest(`${savePath}/companies`, { token, method: "PUT", body: JSON.stringify({ companyIds: selected }) });
@@ -501,28 +513,32 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
     setSaved(false);
     setData((current) => ({ ...current, ...patch }));
   };
-  // Ownership is assigned by POST /cases. A persisted case must never be reparented locally.
-  const swapReason = caseId || attachments.length || requests.length || Object.keys(strokes).length
-    ? "저장·첨부·서명 전 신규 청구에서만 교체할 수 있습니다."
+  const intake = record.entryType === "customer_app" && Boolean(record.customerClaimRequestId);
+  const swapReason = (!intake && (caseId || attachments.length)) || requests.length || persistedCompanies.length || Object.keys(strokes).length
+    ? "신규 청구 또는 보험사 저장 전 고객앱 접수 건에서 교체할 수 있습니다."
+    : intake && (!signatures.isSuccess || signatures.isFetching || signatures.data.requests.length)
+      ? "서명 상태를 확인한 후 교체할 수 있습니다."
     : !data.contractor.name?.trim() || !contractorId
       ? "교체하려면 계약자를 고객 검색에서 선택해 주세요."
       : !data.insured.name?.trim() || !insuredId
         ? "피보험자 정보를 먼저 확인해 주세요."
         : insuredId === contractorId ? "서로 다른 고객을 선택해 주세요." : "";
   const swapPeople = () => {
-    if (!editable || busy || drawing || swapReason || caseIdRef.current || creationRef.current ||
+    if (!editable || busy || drawing || swapReason || (!intake && caseIdRef.current) || creationRef.current ||
         data.contractorMode !== "different" || !contractorId || !insuredId) return;
     setSaveNotice(null);
     setSaved(false);
     setRemoteRoles({});
     setRewriting([]);
+    setAppAttachmentIds([]);
+    setAppAttachmentPicker(false);
     setLinkedInsured(data.contractor);
     setInsuredId(contractorId);
     setContractorId(identityChanged ? null : insuredId);
     setData(current => ({
       ...current,
-      insured: current.contractor,
-      contractor: current.insured,
+      insured: { ...current.contractor, customerId: contractorId },
+      contractor: { ...current.insured, customerId: insuredId },
     }));
   };
   const person = (
@@ -540,7 +556,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
               disabled={!editable || busy || drawing || Boolean(swapReason)} />
           </Inline>
           <AppText variant="caption" color="textSecondary">
-            {swapReason || "저장 시 현재 피보험자의 청구 이력에 남습니다."}
+            {swapReason || "첨부는 유지되고 청구 이력은 저장 시 피보험자에게 남습니다."}
           </AppText>
         </Stack>
       ) : <AppText variant="label">{title}</AppText>}
@@ -605,7 +621,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
             {customer.birthDate || customer.phone ? <AppText variant="caption">
               {[customer.birthDate?.replace(/-/g, "."), customer.phone && formatCustomerPhone(customer.phone)].filter(Boolean).join(" · ")}
             </AppText> : null}
-            <Button label="고객 통합 이력" variant="secondary" disabled={busy} onPress={() => closeEditor(onHistory)} />
+            <Button label="고객 통합 이력" variant="secondary" disabled={busy} onPress={() => closeEditor(() => onHistory(persistedInsured.current))} />
           </ClaimSection>
           <ClaimSection>
             <AppText variant="label">보험회사 선택</AppText>

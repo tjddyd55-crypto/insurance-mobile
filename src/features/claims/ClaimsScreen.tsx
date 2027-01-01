@@ -311,9 +311,9 @@ export function ClaimsScreen({
           if (mode === "new") clearNewClaimEntry();
           else setEditor(null);
           void client.invalidateQueries({ queryKey: ["insurance-claim-cases"] });
-        }} onHistory={() => {
+        }} onHistory={(id) => {
           if (mode === "new") clearNewClaimEntry();
-          else { setEditor(null); setCustomerId(editor.customerId); }
+          else { setEditor(null); setCustomerId(id); }
           void client.invalidateQueries({ queryKey: ["insurance-claim-cases"] });
         }} />
       ) : null}
