@@ -1,5 +1,6 @@
+import { Alert } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { apiRequest } from "../../../api/client";
@@ -141,4 +142,40 @@ test("고객앱 접수에서 두 번 교체해도 첨부를 유지하고 같은 
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/api/insurance-claim/cases/12",
     expect.objectContaining({ method: "PATCH", body: expect.stringContaining('"customerFileId":99') })));
   expect(apiRequest).not.toHaveBeenCalledWith("/api/insurance-claim/cases", expect.anything());
+});
+
+test("첨부 전체 삭제는 취소 시 유지하고 확인 시 현재 목록만 비운다", () => {
+  jest.clearAllMocks();
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  const linked = { ...record, id: 12, entryType: "new", attachments: [
+    { id: "a", fileName: "촬영.jpg", contentType: "image/jpeg" },
+    { id: "b", fileName: "접수.pdf", customerFileId: 77, contentType: "application/pdf" },
+  ] };
+  const ui = render(
+    <SafeAreaProvider initialMetrics={{
+      frame: { x: 0, y: 0, width: 390, height: 844 },
+      insets: { left: 0, right: 0, top: 0, bottom: 0 },
+    }}>
+      <DesignSystemProvider>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ClaimCaseEditor record={linked} token="token" onClose={jest.fn()} />
+        </QueryClientProvider>
+      </DesignSystemProvider>
+    </SafeAreaProvider>,
+  );
+
+  try {
+    const press = () => fireEvent.press(ui.getByText("첨부파일 전체 삭제 (2개)"));
+    press();
+    expect(alert.mock.calls[0][2]?.[0].style).toBe("cancel");
+    expect(ui.getByText("촬영.jpg")).toBeTruthy();
+    expect(ui.getByText("접수.pdf")).toBeTruthy();
+    press();
+    act(() => { alert.mock.calls[1][2]?.[1].onPress?.(); });
+    expect(ui.queryByText("촬영.jpg")).toBeNull();
+    expect(ui.queryByText("접수.pdf")).toBeNull();
+    expect(apiRequest).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ method: "DELETE" }));
+  } finally {
+    alert.mockRestore();
+  }
 });
