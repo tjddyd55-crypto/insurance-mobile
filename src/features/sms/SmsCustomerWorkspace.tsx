@@ -66,7 +66,7 @@ export function SmsCustomerWorkspace({ token, sender, canSend }: {
     <Stack gap="sm">
       <AppText variant="heading">고객 대상 문자</AppText>
       <Inline wrap>{scopes.map((item) => <Button key={item.value} label={item.label} size="sm"
-        variant={scope === item.value ? 'selected' : 'secondary'} disabled={locked} onPress={() => {
+        singleChoice variant={scope === item.value ? 'selected' : 'secondary'} disabled={locked} onPress={() => {
           setScope(item.value);
           setSelected([]);
           setGroup(null);
@@ -87,7 +87,7 @@ export function SmsCustomerWorkspace({ token, sender, canSend }: {
       <AppText>선택 {selected.length}명</AppText>
       {(groups.data ?? []).map((item) => <Button key={item.id}
         label={`${item.name} · ${item.groupType === 'AI' ? 'AI' : '수동'}`}
-        variant={group?.id === item.id ? 'selected' : 'secondary'} disabled={locked}
+        singleChoice variant={group?.id === item.id ? 'selected' : 'secondary'} disabled={locked}
         onPress={() => void run(async () => {
           const result = await apiRequest<{ customers: Recipient[] }>(`/api/sms/recipient-groups/${item.id}/members`, { token });
           setGroup(item);
@@ -103,8 +103,8 @@ export function SmsCustomerWorkspace({ token, sender, canSend }: {
         })} />
       <TextField label="문자 본문" value={message} onChangeText={setMessage} editable={!locked} multiline />
       <Inline gap="xs">
-        <Button label="정보" size="sm" variant={kind === 'info' ? 'selected' : 'secondary'} disabled={locked} onPress={() => setKind('info')} />
-        <Button label="광고" size="sm" variant={kind === 'ad' ? 'selected' : 'secondary'} disabled={locked} onPress={() => setKind('ad')} />
+        <Button label="정보" size="sm" singleChoice variant={kind === 'info' ? 'selected' : 'secondary'} disabled={locked} onPress={() => setKind('info')} />
+        <Button label="광고" size="sm" singleChoice variant={kind === 'ad' ? 'selected' : 'secondary'} disabled={locked} onPress={() => setKind('ad')} />
       </Inline>
       <Button label="발송 대상 미리보기" disabled={locked || !sender || !message.trim() || !selected.length}
         onPress={() => void run(async () => setPreview(await post<Preview>('/api/sms/campaigns/preview', payload)))} />

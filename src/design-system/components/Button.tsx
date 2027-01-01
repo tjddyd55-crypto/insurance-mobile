@@ -27,6 +27,8 @@ export type ButtonSize = 'sm' | 'md' | 'lg';
 
 export type ButtonProps = Omit<PressableProps, 'children'> & {
   label: string;
+  /** Mutually exclusive options only. Tabs, switches and checkboxes keep their own semantics. */
+  singleChoice?: boolean;
   labelNumberOfLines?: number;
   loading?: boolean;
   variant?: ButtonVariant;
@@ -38,6 +40,7 @@ export type ButtonProps = Omit<PressableProps, 'children'> & {
 
 export function Button({
   label,
+  singleChoice = false,
   labelNumberOfLines = 1,
   loading = false,
   variant = 'secondary',
@@ -53,8 +56,11 @@ export function Button({
   const theme = useAppTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const isDisabled = Boolean(disabled || loading);
+  const checked = variant === 'selected';
   const surface = resolveButtonSurfaceStyle(theme, variant);
-  const contentColor = resolveButtonContentColor(theme, variant);
+  const contentColor = singleChoice
+    ? (checked ? theme.colors.text : theme.colors.textSecondary)
+    : resolveButtonContentColor(theme, variant);
 
   return (
     <Pressable
@@ -76,23 +82,40 @@ export function Button({
         state.pressed && !isDisabled && styles.pressed,
         isDisabled && styles.disabled,
         typeof style === 'function' ? style(state) : style,
+        singleChoice && {
+          backgroundColor: theme.colors.surface,
+          borderColor: checked ? theme.colors.text : theme.colors.border,
+          paddingHorizontal: theme.spacing.xs,
+          paddingVertical: theme.spacing.xs,
+        },
       ]}
       {...rest}
+      {...(singleChoice ? {
+        accessibilityRole: 'radio' as const,
+        accessibilityState: { disabled: isDisabled, busy: loading, checked },
+      } : {})}
     >
       {loading ? (
         <ActivityIndicator color={contentColor} />
       ) : (
         <View style={styles.content}>
+          {singleChoice && (
+            <View accessible={false} style={{
+              width: 10, height: 10, borderRadius: 5, borderWidth: 1, flexShrink: 0,
+              backgroundColor: checked ? theme.colors.primary : theme.colors.surface,
+              borderColor: checked ? theme.colors.primary : theme.colors.textSecondary,
+            }} />
+          )}
           {leading}
           <AppText
-            variant="button"
+            variant={singleChoice ? 'label' : 'button'}
             style={{
               color: contentColor,
               fontWeight: '600',
               textAlign: 'center',
               flexShrink: 1,
             }}
-            numberOfLines={labelNumberOfLines}
+            numberOfLines={singleChoice ? undefined : labelNumberOfLines}
           >
             {label}
           </AppText>

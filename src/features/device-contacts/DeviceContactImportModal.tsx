@@ -75,7 +75,7 @@ export function DeviceContactImportModal({ contacts, groups, token, onClose, onI
           <>
             {(['include', 'exclude'] as const).map(value => <Button key={value}
               label={value === 'include' ? '선택한 그룹만 가져오기' : '전체 연락처에서 특정 그룹 제외'}
-              variant={mode === value ? 'selected' : 'secondary'} accessibilityRole="radio"
+              singleChoice variant={mode === value ? 'selected' : 'secondary'} accessibilityRole="radio"
               accessibilityState={{ checked: mode === value }}
               onPress={() => { setMode(value); setSelected([]); }} />)}
             <TextField placeholder="그룹명 검색" value={search} onChangeText={setSearch} />

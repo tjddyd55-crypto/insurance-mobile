@@ -224,7 +224,7 @@ export function ClaimDetailModal({
                       key={item.value}
                       label={item.label}
                       size="sm"
-                      variant={
+                      singleChoice variant={
                         nextStatus === item.value ? "selected" : "secondary"
                       }
                       onPress={() => onStatusChange(item.value)}
