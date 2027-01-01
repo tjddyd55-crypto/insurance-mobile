@@ -36,6 +36,7 @@ jest.mock("react-native-pdf", () => ({
     return <Pressable onPress={onLoadComplete}><Text>PDF 렌더 완료</Text></Pressable>;
   },
 }));
+jest.mock("../ClaimAttachmentViewerModal", () => ({ ClaimAttachmentViewerModal: () => null }));
 jest.mock("../ClaimSignaturePad", () => ({
   ClaimSignaturePad: ({ onChange, disabled }: { onChange: (png: string) => void; disabled: boolean }) => {
     const { Pressable, Text } = jest.requireActual("react-native");
@@ -99,14 +100,7 @@ test("renders one inline signature pad per person and opens the existing PDF vie
   await waitFor(() => expect(ui.getByRole("button", { name: "대면 서명 입력 영역" })).toBeEnabled());
   fireEvent.press(ui.getByRole("button", { name: "대면 서명 입력 영역" }));
   expect(ui.getAllByText("대면 서명 입력 영역")).toHaveLength(1);
-  fireEvent.press(ui.getByRole("button", { name: "서명 문서 확인" }));
-  expect(await ui.findByRole("button", { name: "동의서 확인" })).toBeTruthy();
-  fireEvent.press(ui.getByRole("button", { name: "청구서 확인" }));
-  expect(await ui.findByText("PDF 렌더 완료")).toBeTruthy();
-  expect(downloadRemoteFile).toHaveBeenCalledWith(expect.objectContaining({
-    url: "https://example.test/api/insurance-claim/cases/12/requests/56/preview/claim",
-  }));
-  fireEvent.press(ui.getByRole("button", { name: "닫기" }));
+  expect(ui.queryByRole("button", { name: "서명 문서 확인" })).toBeNull();
   const confirm = jest.spyOn(Alert, "alert").mockImplementation((_title, _body, buttons) => {
     buttons?.find(button => button.text === "동의 및 저장")?.onPress?.();
   });
@@ -213,12 +207,10 @@ test("opens a fresh draft for attachments and reuses it for signing and PDF gene
   expect(await ui.findByText("고객앱 파일 2개 추가")).toBeTruthy();
   expect(api).toHaveBeenCalledWith("/api/insurance-claim/cases/12/attachments/import-app",
     expect.objectContaining({ method: "POST", body: JSON.stringify({ fileIds: [41, 42] }) }));
-  await waitFor(() => expect(ui.getByRole("button", { name: "PDF 생성" })).toBeEnabled());
-  fireEvent.press(ui.getByRole("button", { name: "PDF 생성" }));
-  expect(await ui.findByText("테스트 보험사 청구서")).toBeTruthy();
+  await waitFor(() => expect(ui.getByRole("button", { name: "청구서 보기" })).toBeEnabled());
+  fireEvent.press(ui.getByRole("button", { name: "청구서 보기" }));
+  expect(ui.queryByRole("button", { name: "테스트 보험사 청구서" })).toBeNull();
   expect(ui.queryByRole("button", { name: "동의서 저장" })).toBeNull();
-  expect(ui.getAllByRole("button", { name: /^테스트 보험사 청구서$/ })).toHaveLength(1);
-  fireEvent.press(ui.getByRole("button", { name: /^테스트 보험사 청구서$/ }));
   expect(await ui.findByText("PDF 렌더 완료")).toBeTruthy();
   fireEvent.press(ui.getByRole("button", { name: /^공유$/ }));
   await waitFor(() => expect(shareRemoteFile).toHaveBeenCalledWith(expect.objectContaining({
@@ -278,9 +270,9 @@ test("retains an edited generated case when save-and-exit fails, then discards o
       <ClaimCaseEditor record={record} token="synthetic-token" onClose={onClose} />
     </QueryClientProvider></DesignSystemProvider></SafeAreaProvider>,
   );
-  expect(ui.getByRole("button", { name: "테스트 보험사 청구서" })).toBeEnabled();
+  expect(ui.getByRole("button", { name: "청구서 보기" })).toBeEnabled();
   fireEvent.changeText(ui.getByLabelText("사고경위"), "수정 내용");
-  expect(ui.queryByRole("button", { name: "테스트 보험사 청구서" })).toBeNull();
+  expect(ui.getByRole("button", { name: "청구서 보기" })).toBeEnabled();
   fireEvent.press(ui.getByRole("button", { name: "나가기" }));
   expect(await ui.findByText("저장 재시도 필요")).toBeTruthy();
   expect(onClose).not.toHaveBeenCalled();
@@ -333,8 +325,8 @@ test("generates PDF without a consent alert when an in-person signature is prese
   );
   await waitFor(() => expect(ui.getByRole("button", { name: "대면 서명 입력 영역" })).toBeEnabled());
   fireEvent.press(ui.getByRole("button", { name: "대면 서명 입력 영역" }));
-  await waitFor(() => expect(ui.getByRole("button", { name: "PDF 생성" })).toBeEnabled());
-  fireEvent.press(ui.getByRole("button", { name: "PDF 생성" }));
+  await waitFor(() => expect(ui.getByRole("button", { name: "청구서 보기" })).toBeEnabled());
+  fireEvent.press(ui.getByRole("button", { name: "청구서 보기" }));
   await waitFor(() => expect(api).toHaveBeenCalledWith("/api/insurance-claim/cases/12/generate", expect.objectContaining({ method: "POST" })));
   expect(alert.mock.calls.some(([title]) => title === "서명 저장 및 PDF 생성")).toBe(false);
   alert.mockRestore();
