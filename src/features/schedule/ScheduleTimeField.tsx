@@ -108,7 +108,7 @@ export function ScheduleTimePicker({ label, value, onChange }: ScheduleTimePicke
           label="오전"
           size="sm"
           style={styles.control}
-          variant={parts.meridiem === 'am' ? 'selected' : 'secondary'}
+          singleChoice variant={parts.meridiem === 'am' ? 'selected' : 'secondary'}
           accessibilityState={{ selected: parts.meridiem === 'am' }}
           onPress={() => commit({ ...parts, meridiem: 'am' })}
         />
@@ -116,7 +116,7 @@ export function ScheduleTimePicker({ label, value, onChange }: ScheduleTimePicke
           label="오후"
           size="sm"
           style={styles.control}
-          variant={parts.meridiem === 'pm' ? 'selected' : 'secondary'}
+          singleChoice variant={parts.meridiem === 'pm' ? 'selected' : 'secondary'}
           accessibilityState={{ selected: parts.meridiem === 'pm' }}
           onPress={() => commit({ ...parts, meridiem: 'pm' })}
         />

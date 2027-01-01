@@ -896,34 +896,30 @@ function ChoiceRows({ columns, children }: { columns: number; children: ReactNod
   ))}</Stack>;
 }
 
-function ClaimChoice({ label, checked, disabled, onPress, kind = "radio" }: {
-  label: string; checked: boolean; disabled: boolean; onPress: () => void; kind?: "radio" | "checkbox";
+function ClaimChoice({ label, checked, disabled, onPress }: {
+  label: string; checked: boolean; disabled: boolean; onPress: () => void;
 }) {
   const theme = useAppTheme();
-  const marker = kind === "checkbox"
-    ? checked ? "☑" : "☐"
-    : checked ? "●" : "○";
   return (
     <Pressable
-      accessibilityRole={kind}
+      accessibilityRole="radio"
+      accessibilityLabel={label}
       accessibilityState={{ checked, disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={[
-        styles.choiceButton,
-        {
-          borderColor: checked ? theme.colors.text : theme.colors.border,
-          backgroundColor: checked ? theme.colors.surface : theme.colors.surface,
-        },
-        claimEditorChoiceSurface(theme, checked),
-      ]}
+      style={[styles.choiceButton, claimEditorChoiceSurface(theme, checked)]}
     >
       <Inline gap="sm" style={styles.choiceInner}>
-        <AppText variant="caption" color={checked ? "primary" : "textSecondary"}>{marker}</AppText>
+        <View
+          accessible={false}
+          style={[styles.choiceDot, {
+            borderColor: checked ? theme.colors.primary : theme.colors.textSecondary,
+            backgroundColor: checked ? theme.colors.primary : theme.colors.surface,
+          }]}
+        />
         <AppText
           variant="label"
-          numberOfLines={2}
-          style={claimEditorChoiceLabelStyle(checked)}
+          style={[claimEditorChoiceLabelStyle(checked), styles.choiceLabel]}
           color={checked ? "text" : "textSecondary"}
         >
           {label}
@@ -945,7 +941,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "transparent",
   },
-  choiceInner: { alignItems: "center", justifyContent: "center" },
+  choiceDot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1, flexShrink: 0 },
+  choiceLabel: { flexShrink: 1, textAlign: "center" },
+  choiceInner: { maxWidth: "100%", alignItems: "center", justifyContent: "center" },
   companyTab: { flex: 1, minHeight: controlSize.md, alignItems: "center", justifyContent: "center", borderBottomWidth: spacing.xxs },
   savedSignature: { width: "100%", height: spacing.xxxl * 4 },
   companyGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: spacing.sm },

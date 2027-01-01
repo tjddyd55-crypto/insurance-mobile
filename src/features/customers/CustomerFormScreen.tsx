@@ -799,7 +799,7 @@ function SegmentedChoice({
           <Button
             key={option.value || 'empty'}
             label={option.label}
-            variant={resolveSegmentSelectedVariant(option.value, value)}
+            singleChoice variant={resolveSegmentSelectedVariant(option.value, value)}
             size="sm"
             onPress={() => onChange(option.value)}
             style={{ flex: 1 }}

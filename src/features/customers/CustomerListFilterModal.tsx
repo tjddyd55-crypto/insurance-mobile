@@ -68,7 +68,7 @@ export function CustomerListFilterModal({
               <Button
                 key={option.value || 'default'}
                 label={option.label}
-                variant={draft.listSort === option.value ? 'selected' : 'ghost'}
+                singleChoice variant={draft.listSort === option.value ? 'selected' : 'ghost'}
                 onPress={() => onChange({ ...draft, listSort: option.value, quickSort: null })}
               />
             ))}
@@ -80,7 +80,7 @@ export function CustomerListFilterModal({
               <Button
                 key={option.label}
                 label={option.label}
-                variant={draft.quickSort === option.value ? 'selected' : 'ghost'}
+                singleChoice variant={draft.quickSort === option.value ? 'selected' : 'ghost'}
                 onPress={() =>
                   onChange({
                     ...draft,
@@ -109,7 +109,7 @@ export function CustomerListFilterModal({
                   key={option.label}
                   label={option.label}
                   size="sm"
-                  variant={draft.gender === option.value ? 'selected' : 'secondary'}
+                  singleChoice variant={draft.gender === option.value ? 'selected' : 'secondary'}
                   onPress={() => onChange({ ...draft, gender: option.value })}
                 />
               ))}
@@ -139,7 +139,7 @@ export function CustomerListFilterModal({
                   key={option.label}
                   label={option.label}
                   size="sm"
-                  variant={draft.inflowSource === option.value ? 'selected' : 'secondary'}
+                  singleChoice variant={draft.inflowSource === option.value ? 'selected' : 'secondary'}
                   onPress={() => onChange({ ...draft, inflowSource: option.value })}
                 />
               ))}
@@ -150,7 +150,7 @@ export function CustomerListFilterModal({
               <Button
                 key={option.value || 'all'}
                 label={option.label}
-                variant={draft.consultationFilter === option.value ? 'selected' : 'ghost'}
+                singleChoice variant={draft.consultationFilter === option.value ? 'selected' : 'ghost'}
                 onPress={() =>
                   onChange({
                     ...draft,

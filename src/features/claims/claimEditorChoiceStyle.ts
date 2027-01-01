@@ -7,10 +7,9 @@ export function claimEditorChoiceSurface(
   theme: AppTheme,
   checked: boolean,
 ): ViewStyle {
-  if (!checked) return {};
   return {
     backgroundColor: theme.colors.surface,
-    borderColor: theme.colors.text,
+    borderColor: checked ? theme.colors.text : theme.colors.border,
     borderWidth: 1,
   };
 }
