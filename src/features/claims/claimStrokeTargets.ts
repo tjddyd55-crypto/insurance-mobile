@@ -63,6 +63,24 @@ export function verifyUploadedSignatures(rows: SignatureStatus[], uploads: {pers
   }
 }
 
+export function strokesWithoutRole<T extends { person: { role: string } }>(
+  strokes: Record<string, T>,
+  role: string,
+): Record<string, T> {
+  return Object.fromEntries(Object.entries(strokes).filter(([, stroke]) => stroke.person.role !== role));
+}
+
+export function contractorRemoteSignatureIncomplete(
+  person: Signer,
+  requests: SignatureStatus[] | undefined,
+): boolean {
+  if (person.role !== "contractor" || !person.targets.length) return false;
+  const requestIds = new Set(person.targets.map(target => target.requestId));
+  return (requests ?? []).some(row => requestIds.has(row.requestId) &&
+    row.requiredSigners.some(signer =>
+      signer.unifiedWithRole === "contractor" && (signer.state !== "signed" || signer.missingSigner)));
+}
+
 export function signatureBlockers(rows: SignatureStatus[], companies: {id:number;companyName:string|null}[]) {
   const issues = new Set<string>();
   for (const row of rows) {

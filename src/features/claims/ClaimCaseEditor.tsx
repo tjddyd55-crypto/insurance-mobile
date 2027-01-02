@@ -23,8 +23,8 @@ import { formatCustomerPhone } from "../customers/customerModel";
 import { ClaimAttachmentViewerModal } from "./ClaimAttachmentViewerModal";
 import { ClaimPersonCustomerSearchModal } from "./ClaimPersonCustomerSearchModal";
 import { claimEditorChoiceLabelStyle, claimEditorChoiceSurface } from "./claimEditorChoiceStyle";
-import { isMinorInsured, isSameClaimPerson } from "./claimBirthDate";
-import { verifyUploadedSignatures, signatureBlockers, resolveClaimStrokeTargets, type PersonTarget, type SignatureStatus, type Signer } from "./claimStrokeTargets";
+import { claimBirthDate, isMinorInsured, isSameClaimPerson } from "./claimBirthDate";
+import { verifyUploadedSignatures, signatureBlockers, resolveClaimStrokeTargets, contractorRemoteSignatureIncomplete, strokesWithoutRole, type PersonTarget, type SignatureStatus, type Signer } from "./claimStrokeTargets";
 import { ClaimSignaturePad } from "./ClaimSignaturePad";
 import { CustomerAppAttachmentFileRow } from "./CustomerAppAttachmentFileRow";
 import type { Attachment, ClaimCase, CommonData, Company, Request } from "./claimCaseApi";
@@ -304,6 +304,7 @@ export function ClaimCaseEditor({ onCopied, renderHeader, record, token, onClose
   }), ...[...grouped.values()].filter(signer => {
     if (["insured", "contractor", "beneficiary"].includes(signer.role)) return false;
     if (signer.role === "guardian" && hideGuardianSignaturePad) return false;
+    if (signer.role === "guardian" && configured.some(item => item.role === "guardian")) return false;
     return true;
   })];
   const [finalPreview, setFinalPreview] = useState<Request | null>(null);
@@ -569,13 +570,39 @@ export function ClaimCaseEditor({ onCopied, renderHeader, record, token, onClose
     setAttachmentChanges(true);
     setSaved(false);
   };
+  const clearGuardianPendingStrokes = () => {
+    setStrokes((previous) => {
+      const next = strokesWithoutRole(previous, "guardian");
+      if (Object.keys(next).length === Object.keys(previous).length) return previous;
+      const guardianKeys = Object.keys(previous).filter((key) => !(key in next));
+      guardianKeys.forEach((key) => preparedStrokes.current.delete(key));
+      setRewriting((rewriting) => rewriting.filter((key) => !guardianKeys.includes(key)));
+      setCanvasVersions((versions) =>
+        Object.fromEntries(Object.entries(versions).filter(([key]) => !guardianKeys.includes(key))));
+      return next;
+    });
+  };
   const update = (patch: Partial<CommonData>) => {
     setSaveNotice(null);
     setSaved(false);
+    if (patch.guardian !== undefined || patch.guardianMode !== undefined || patch.guardianConfirmedAsContractor !== undefined) {
+      clearGuardianPendingStrokes();
+    }
     setData((current) => {
       const next = { ...current, ...patch };
+      if (patch.insured) next.insured = { ...current.insured, ...patch.insured };
       const contractorChanged = patch.contractorMode !== undefined || patch.contractor !== undefined;
       if (contractorChanged) next.guardianConfirmedAsContractor = false;
+      if (patch.insured) {
+        const prevName = current.insured.name?.trim() ?? "";
+        const prevSsn = (current.insured.ssn ?? "").replace(/\D/g, "");
+        const nextName = next.insured.name?.trim() ?? "";
+        const nextSsn = (next.insured.ssn ?? "").replace(/\D/g, "");
+        if (nextName !== prevName || nextSsn !== prevSsn) next.guardianConfirmedAsContractor = false;
+        if (patch.insured.ssn !== undefined) {
+          next.insured.birthDate = claimBirthDate({ ssn: next.insured.ssn });
+        }
+      }
       return next;
     });
   };
@@ -917,7 +944,8 @@ export function ClaimCaseEditor({ onCopied, renderHeader, record, token, onClose
                   <ClaimChoice key="remote" label="비대면서명" checked={isRemote} disabled={busy || drawing}
                     onPress={() => setRemoteRoles(previous => ({ ...previous, [person.role]: true }))} />
                 ]}</ChoiceRows>
-                {isRemote ? <Button label="비대면 서명 링크 공유" disabled={unavailable || (saved && signed)}
+                {isRemote ? <Button label="비대면 서명 링크 공유"
+                  disabled={unavailable || (saved && signed && !contractorRemoteSignatureIncomplete(person, signatures.data?.requests))}
                   onPress={() => prepareSignature.mutate(person)} /> : savedPng ? (
                   <Image accessibilityLabel="저장된 서명" source={{ uri: `data:image/png;base64,${savedPng}` }}
                     style={[styles.savedSignature, { backgroundColor: lightTheme.colors.surfaceSubtle, borderRadius: theme.radius.md }]} resizeMode="contain" />
