@@ -54,7 +54,8 @@ function buildFaxDataVersion(
     .join("|")}`;
 }
 
-export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, customerSummary }: {
+export function ClaimCaseEditor({ renderHeader, record, token, onClose, onHistory = onClose, customerSummary }: {
+  renderHeader?: (handleMenu: (open: () => void) => void) => ReactNode;
   record: ClaimCase; token: string; onClose: () => void; onHistory?: (id: number | null) => void;
   customerSummary?: { name?: string | null; birthDate?: string | null; phone?: string | null };
 }) {
@@ -571,9 +572,9 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
         />
       ) : null}
       {PERSON_FIELDS.map(([field, label]) => (
-        <TextField key={field} label={label} value={key === "insured" && field === "ssn" ? formatKoreanResidentNumber(data[key]?.[field]) :
+        <TextField key={field} label={label} value={key !== "beneficiary" && field === "ssn" ? formatKoreanResidentNumber(data[key]?.[field]) :
           key === "insured" && field === "phone" ? formatCustomerPhone(data[key]?.[field] ?? "") : data[key]?.[field] ?? ""}
-          secureTextEntry={key !== "insured" && field === "ssn"}
+          secureTextEntry={key === "beneficiary" && field === "ssn"}
           keyboardType={field === "name" ? "default" : "number-pad"}
           editable={editable && !busy}
           onChangeText={(value) => {
@@ -612,10 +613,12 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
     <>
     <KeyboardAwareModal visible animationType="slide" onRequestClose={() => closeEditor()}>
       {imageUri ? <NewsDetailImageViewerModal visible imageUrl={imageUri} onClose={closeImage} /> : null}
+      {renderHeader?.(open => closeEditor(() => {
+        onClose();
+        requestAnimationFrame(open);
+      }))}
       <Screen scroll scrollEnabled={!drawing}>
         <Stack gap="sm">
-          <AppText variant="caption" color="primary">ONE FC / 보험금 청구</AppText>
-          <AppText variant="heading">{record.id ? "청구 작성" : "신규 청구"}</AppText>
           <ClaimSection>
             <AppText variant="caption">선택 고객</AppText>
             <AppText variant="heading">{customer.name || "고객"}</AppText>
@@ -779,7 +782,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
             ) : null}
           </ClaimSection>
           <ClaimSection>
-            <AppText variant="label">첨부자료</AppText>
+            <AppText variant="label">파일 추가</AppText>
             <Button label="카메라 촬영" variant="secondary" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("camera")} />
             <Button label="갤러리 사진 선택" variant="secondary" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("gallery")} />
             <Button label="PDF 파일 선택" variant="secondary" disabled={!editable || busy || drawing} onPress={() => pickFiles.mutate("files")} />
@@ -811,7 +814,11 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
             <Button label={`선택 파일 ${appAttachmentIds.length}개 추가`} disabled={busy || !appAttachmentIds.length}
               loading={importFile.isPending} onPress={() => importFile.mutate(appAttachmentIds)} />
             </Stack></Card> : null}
-            {attachments.length > 0 ? <Button label={`첨부파일 전체 삭제 (${attachments.length}개)`} variant="secondary" disabled={!editable || busy || drawing}
+          </ClaimSection>
+          <ClaimSection>
+            <Inline align="center" justify="space-between">
+              <AppText variant="label">첨부 내역 {attachments.length}개</AppText>
+              {attachments.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel={`첨부파일 전체 삭제 (${attachments.length}개)`} hitSlop={8} disabled={!editable || busy || drawing}
             onPress={() => Alert.alert("첨부파일 전체 삭제", `이 청구에서 첨부파일 ${attachments.length}개를 모두 삭제할까요? 고객앱과 기기의 원본은 유지됩니다.`, [
               { text: "취소", style: "cancel" },
               { text: "전체 삭제", style: "destructive", onPress: () => {
@@ -820,7 +827,10 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
                 setFileNotice("");
                 changeAttachments([]);
               } },
-            ], { cancelable: false })} /> : null}
+            ], { cancelable: false })}>
+                <AppText variant="caption" color="danger">전체 삭제</AppText>
+              </Pressable> : null}
+            </Inline>
             {pickFiles.isError ? <AppText color="textSecondary">{pickFiles.error.message || "첨부자료를 올리지 못했습니다."}</AppText> : null}
             {attachmentChanges ? <AppText variant="caption">첨부 변경 사항은 다음 저장·첨부 또는 청구서 보기·팩스 발송 시 반영됩니다.</AppText> : null}
             {importFile.isError ? <AppText color="textSecondary">고객 파일을 불러오지 못했습니다.</AppText> : null}
@@ -866,7 +876,7 @@ export function ClaimCaseEditor({ record, token, onClose, onHistory = onClose, c
                 onClose={() => setAttachmentViewerIndex(null)}
               />
             ) : null}
-            <AppText variant="caption">첨부자료 {attachments.length}개</AppText>
+            {!attachments.length ? <AppText variant="caption">첨부한 파일이 없습니다.</AppText> : null}
           </ClaimSection>
           <ClaimSection>
             <AppText variant="label">최종 PDF</AppText>
