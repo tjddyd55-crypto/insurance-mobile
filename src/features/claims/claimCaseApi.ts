@@ -1,12 +1,23 @@
 import { apiRequest } from "../../api/client";
 
 type Person = { customerId?: number | null; name: string; ssn: string; phone: string; birthDate?: string };
+export type ClaimGuardian = {
+  name: string;
+  ssn: string;
+  phone: string;
+  relationToInsured?: string;
+  customerId?: number | null;
+};
 export type CommonData = {
   insured: Person;
   contractor: Person;
   beneficiary: Person;
   contractorMode: "same" | "different";
   beneficiaryMode: "insured" | "contractor" | "custom";
+  guardianMode?: "contractor" | "custom";
+  guardianConfirmedAsContractor?: boolean;
+  guardian?: ClaimGuardian | null;
+  guardian2?: ClaimGuardian | null;
   claimData: Record<string, string>;
   paymentData: Record<string, string>;
 };

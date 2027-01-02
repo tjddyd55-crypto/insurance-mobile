@@ -23,6 +23,7 @@ import { formatCustomerPhone } from "../customers/customerModel";
 import { ClaimAttachmentViewerModal } from "./ClaimAttachmentViewerModal";
 import { ClaimPersonCustomerSearchModal } from "./ClaimPersonCustomerSearchModal";
 import { claimEditorChoiceLabelStyle, claimEditorChoiceSurface } from "./claimEditorChoiceStyle";
+import { isMinorInsured, isSameClaimPerson } from "./claimBirthDate";
 import { verifyUploadedSignatures, signatureBlockers, resolveClaimStrokeTargets, type PersonTarget, type SignatureStatus, type Signer } from "./claimStrokeTargets";
 import { ClaimSignaturePad } from "./ClaimSignaturePad";
 import { CustomerAppAttachmentFileRow } from "./CustomerAppAttachmentFileRow";
@@ -171,10 +172,16 @@ export function ClaimCaseEditor({ onCopied, renderHeader, record, token, onClose
           preparedStrokes.current.set(person.personKey, prepared);
           return prepared;
         });
+        const unifiedGuardianLocal = isMinorInsured(data.insured) && data.guardianMode !== "custom"
+          && Boolean(data.guardianConfirmedAsContractor) && data.contractorMode === "different"
+          && !isSameClaimPerson(data.contractor, data.insured);
         for (const { person, targets, png } of uploads) {
           for (const target of targets) {
             try {
-              await uploadSignature(savePath, token, person, target, png);
+              const unifiedGuardianConsent = person.role === "contractor" && (
+                unifiedGuardianLocal || latest.requests.some(row => row.requestId === target.requestId &&
+                  row.requiredSigners.some(signer => signer.unifiedWithRole === "contractor")));
+              await uploadSignature(savePath, token, person, target, png, unifiedGuardianConsent);
             } catch (error) {
               throw new Error(`${person.label} 서명을 저장하지 못했습니다. 청구 기본 정보와 입력한 서명이 유지됩니다. 저장을 다시 눌러 주세요. ${error instanceof Error ? error.message : ""}`.trim());
             }
@@ -235,7 +242,13 @@ export function ClaimCaseEditor({ onCopied, renderHeader, record, token, onClose
       const signerKey = person.targets.length ? person.personKey : eligible[0]?.signer.personKey;
       const matches = eligible.filter(item => item.signer.personKey === signerKey);
       if (!signerKey || !matches.length) throw new Error("보험회사 양식과 서명 대상자 정보를 확인해 주세요.");
-      const requestIds = matches.filter(item => item.signer.state !== "signed").map(item => item.requestId);
+      const requestIds = matches.filter(item => {
+        if (item.signer.state !== "signed") return true;
+        if (person.role !== "contractor") return false;
+        const row = status.requests.find(request => request.requestId === item.requestId);
+        return row?.requiredSigners.some(signer =>
+          signer.unifiedWithRole === "contractor" && (signer.state !== "signed" || signer.missingSigner)) ?? false;
+      }).map(item => item.requestId);
       if (!requestIds.length) throw new Error("서명이 필요한 보험회사가 없습니다.");
       const result = await apiRequest<{ url: string }>(`${currentPath}/sign-links`, {
         token, method: "POST", body: JSON.stringify({ role: person.role, requestIds }),
@@ -247,9 +260,20 @@ export function ClaimCaseEditor({ onCopied, renderHeader, record, token, onClose
       await Share.share({ message: url.href });
     },
   });
+  const minorInsured = isMinorInsured(data.insured);
+  const guardianUnifiedFromApi = (signatures.data?.requests ?? []).some(row =>
+    row.requiredSigners.some(signer => signer.unifiedWithRole === "contractor"));
+  const guardianUnifiedLocal = minorInsured && data.guardianMode !== "custom" && Boolean(data.guardianConfirmedAsContractor)
+    && data.contractorMode === "different" && !isSameClaimPerson(data.contractor, data.insured);
+  const hideGuardianSignaturePad = guardianUnifiedFromApi || guardianUnifiedLocal;
+  const contractorSignLabel = hideGuardianSignaturePad && data.contractorMode === "different"
+    ? "계약자·법정대리인" : "계약자";
+  const guardianPerson = data.guardian ?? { name: "", ssn: "", phone: "", relationToInsured: "", customerId: null };
   const configured = [
     { role: "insured", label: "피보험자", person: data.insured },
-    ...(data.contractorMode === "different" ? [{ role: "contractor", label: "계약자", person: data.contractor }] : []),
+    ...(data.contractorMode === "different" ? [{ role: "contractor", label: contractorSignLabel, person: data.contractor }] : []),
+    ...(minorInsured && data.guardianMode === "custom"
+      ? [{ role: "guardian", label: "법정대리인", person: guardianPerson }] : []),
     ...(data.beneficiaryMode === "custom" ? [{ role: "beneficiary", label: "수익자", person: data.beneficiary }] : []),
   ];
   const grouped = new Map<string, Signer>();
@@ -258,7 +282,8 @@ export function ClaimCaseEditor({ onCopied, renderHeader, record, token, onClose
       if (!row.documentsReady || !row.documentRevision || row.locked) continue;
       for (const signer of row.requiredSigners) {
         if (!signer.personKey || signer.missingSigner || !signer.personName) continue;
-        if (["insured", "contractor", "beneficiary"].includes(signer.role) &&
+        if (signer.role === "guardian" && hideGuardianSignaturePad) continue;
+        if (["insured", "contractor", "beneficiary", "guardian"].includes(signer.role) &&
           !configured.some(item => item.role === signer.role)) continue;
         const person = grouped.get(signer.personKey) ?? { ...signer, personKey: signer.personKey, targets: [] };
         person.targets.push({ requestId: row.requestId, revision: row.documentRevision, state: signer.state });
@@ -267,14 +292,20 @@ export function ClaimCaseEditor({ onCopied, renderHeader, record, token, onClose
     }
   }
   const signers = [...configured.flatMap(({ role, label, person }) => {
-    const previous = savedData[role as "insured" | "contractor" | "beneficiary"];
+    const previous = role === "guardian"
+      ? (savedData.guardian ?? { name: "", ssn: "", phone: "" })
+      : savedData[role as "insured" | "contractor" | "beneficiary"];
     const samePerson = person.name === previous.name && person.ssn === previous.ssn && person.phone === previous.phone;
     const matches = samePerson ? [...grouped.values()].filter(signer => signer.role === role) : [];
-    return matches.length ? matches : [{
+    return matches.length ? matches.map(signer => ({ ...signer, label })) : [{
       role, label, personName: person.name,
       personKey: JSON.stringify([role, person.name, person.ssn, person.phone]), targets: [],
     }];
-  }), ...[...grouped.values()].filter(signer => !["insured", "contractor", "beneficiary"].includes(signer.role))];
+  }), ...[...grouped.values()].filter(signer => {
+    if (["insured", "contractor", "beneficiary"].includes(signer.role)) return false;
+    if (signer.role === "guardian" && hideGuardianSignaturePad) return false;
+    return true;
+  })];
   const [finalPreview, setFinalPreview] = useState<Request | null>(null);
   const [claimPdfChooser, setClaimPdfChooser] = useState(false);
   const [attachmentViewerIndex, setAttachmentViewerIndex] = useState<number | null>(null);
@@ -282,7 +313,7 @@ export function ClaimCaseEditor({ onCopied, renderHeader, record, token, onClose
   const [consumedFaxOpenTick, setConsumedFaxOpenTick] = useState(0);
   const [pdfGenerationEpoch, setPdfGenerationEpoch] = useState(0);
   const [personSearch, setPersonSearch] = useState<
-    null | { kind: "person"; related?: boolean; key: "contractor" | "beneficiary" } | { kind: "notify" }
+    null | { kind: "person"; related?: boolean; key: "contractor" | "beneficiary" | "guardian" } | { kind: "notify" }
   >(null);
   const [review, setReview] = useState<Review | null>(null);
   const [localPdf, setLocalPdf] = useState<string | null>(null);
@@ -493,8 +524,14 @@ export function ClaimCaseEditor({ onCopied, renderHeader, record, token, onClose
     mutationFn: (target: number) => apiRequest<{ case: ClaimCase }>(path + "/copy-insured", {
       token, method: "POST", body: JSON.stringify({
         companyIds: selected, insuredCustomerId: target, expectedCustomerId: persistedInsured.current,
-        commonData: { ...data, insured: { ...data.contractor, customerId: target },
-          contractor: { ...data.insured, customerId: insuredId } },
+        commonData: {
+          ...data,
+          insured: { ...data.contractor, customerId: target },
+          contractor: { ...data.insured, customerId: insuredId },
+          guardianMode: "contractor",
+          guardianConfirmedAsContractor: false,
+          guardian: null,
+        },
       }),
     }),
     onSuccess: result => {
@@ -535,7 +572,12 @@ export function ClaimCaseEditor({ onCopied, renderHeader, record, token, onClose
   const update = (patch: Partial<CommonData>) => {
     setSaveNotice(null);
     setSaved(false);
-    setData((current) => ({ ...current, ...patch }));
+    setData((current) => {
+      const next = { ...current, ...patch };
+      const contractorChanged = patch.contractorMode !== undefined || patch.contractor !== undefined;
+      if (contractorChanged) next.guardianConfirmedAsContractor = false;
+      return next;
+    });
   };
   const legacy = useQuery({
     queryKey: ["claim-contractor-match", token, record.id, record.commonData.contractor?.name],
@@ -591,10 +633,15 @@ export function ClaimCaseEditor({ onCopied, renderHeader, record, token, onClose
     setLinkedInsured(data.contractor);
     setInsuredId(contractorId);
     setContractorId(identityChanged ? null : insuredId);
+    setStrokes({});
+    preparedStrokes.current.clear();
     setData(current => ({
       ...current,
       insured: { ...current.contractor, customerId: contractorId },
       contractor: { ...current.insured, customerId: insuredId },
+      guardianMode: "contractor",
+      guardianConfirmedAsContractor: false,
+      guardian: null,
     }));
   };
   const person = (
@@ -736,6 +783,62 @@ export function ClaimCaseEditor({ onCopied, renderHeader, record, token, onClose
             ))}
             </ChoiceRows>
             {data.contractorMode === "different" ? person("contractor", "계약자", { customerSearch: true }) : null}
+            {minorInsured ? (
+            <Stack gap="xs">
+              <AppText variant="label">법정대리인 확인</AppText>
+              {data.contractorMode === "different" && data.contractor.name.trim()
+              && !isSameClaimPerson(data.contractor, data.insured) ? (
+                <ClaimChoice
+                  label={`계약자(${data.contractor.name.trim()})가 법정대리인임을 확인하며, 계약자·법정대리인 서명을 한 번의 서명으로 진행하는 데 동의합니다.`}
+                  checked={Boolean(data.guardianConfirmedAsContractor)}
+                  disabled={!editable || busy}
+                  onPress={() => update({
+                    guardianMode: "contractor",
+                    guardianConfirmedAsContractor: !data.guardianConfirmedAsContractor,
+                    guardian: null,
+                  })}
+                />
+              ) : (
+                <AppText variant="caption" color="textSecondary">
+                  미성년 피보험자입니다. 계약자를 &apos;직접 입력&apos;으로 변경해 법정대리인(부모 등)을 선택하거나, 아래에서 법정대리인을 별도 입력해 주세요.
+                </AppText>
+              )}
+              <Button label="법정대리인이 계약자와 다른 경우 별도 입력" size="sm" variant="secondary"
+                disabled={!editable || busy}
+                onPress={() => update({
+                  guardianMode: data.guardianMode === "custom" ? "contractor" : "custom",
+                  guardianConfirmedAsContractor: false,
+                  guardian: data.guardianMode === "custom" ? null : (data.guardian ?? {
+                    name: "", ssn: "", phone: "", relationToInsured: "", customerId: null,
+                  }),
+                })} />
+              {data.guardianMode === "custom" ? (
+                <Stack gap="sm">
+                  <Inline>
+                    <View style={{ flex: 1 }}>
+                      <Button label="고객 검색" variant="secondary" size="sm" disabled={!editable || busy}
+                        onPress={() => setPersonSearch({ kind: "person", key: "guardian" })} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Button label="연계고객" variant="secondary" size="sm" disabled={!editable || busy || !insuredId}
+                        onPress={() => setPersonSearch({ kind: "person", key: "guardian", related: true })} />
+                    </View>
+                  </Inline>
+                  <TextField label="이름" value={guardianPerson.name ?? ""} editable={editable && !busy}
+                    onChangeText={(value) => update({ guardian: { ...guardianPerson, name: value, customerId: null } })} />
+                  <TextField label="주민등록번호" value={formatKoreanResidentNumber(guardianPerson.ssn ?? "")}
+                    editable={editable && !busy} keyboardType="number-pad"
+                    onChangeText={(value) => update({ guardian: { ...guardianPerson, ssn: value, customerId: null } })} />
+                  <TextField label="연락처" value={formatCustomerPhone(guardianPerson.phone ?? "")}
+                    editable={editable && !busy} keyboardType="number-pad"
+                    onChangeText={(value) => update({ guardian: { ...guardianPerson, phone: value } })} />
+                  <TextField label="피보험자와의 관계" value={guardianPerson.relationToInsured ?? ""}
+                    editable={editable && !busy}
+                    onChangeText={(value) => update({ guardian: { ...guardianPerson, relationToInsured: value } })} />
+                </Stack>
+              ) : null}
+            </Stack>
+            ) : null}
             <AppText variant="label">수익자</AppText>
             <ChoiceRows columns={3}>
             {([["insured", "피보험자"], ["contractor", "계약자"], ["custom", "직접 입력"]] as const).map(([mode, label]) => (
@@ -797,9 +900,15 @@ export function ClaimCaseEditor({ onCopied, renderHeader, record, token, onClose
               person.targets.some(target => target.requestId === request.id)) : undefined;
             const canvasDisabled = !editable || busy || !selected.length || !person.personName.trim() ||
               (signed && !rewriting.includes(person.personKey));
+            const unifiedContractorNote = person.role === "contractor" && hideGuardianSignaturePad;
             return (
               <Stack key={person.personKey} gap="xs">
                 <AppText variant="heading">{person.label} 서명 · {person.personName || "이름 미입력"}</AppText>
+                {unifiedContractorNote ? (
+                  <AppText variant="caption" color="textSecondary">
+                    확인된 동일인 서명으로 계약자·법정대리인 서명이 함께 적용됩니다.
+                  </AppText>
+                ) : null}
                 <ChoiceRows columns={2}>{[
                   <ClaimChoice key="face" label="대면서명" checked={!isRemote} disabled={busy || drawing}
                     onPress={() => {
@@ -1015,6 +1124,15 @@ export function ClaimCaseEditor({ onCopied, renderHeader, record, token, onClose
           return;
         }
         if (personSearch.key === "contractor") setContractorId(fill.customerId);
+        if (personSearch.key === "guardian") {
+          update({
+            guardian: {
+              customerId: fill.customerId, name: fill.name, ssn: fill.ssn, phone: fill.phone,
+              relationToInsured: guardianPerson.relationToInsured,
+            },
+          });
+          return;
+        }
         update({
           [personSearch.key]: { customerId: fill.customerId, name: fill.name, ssn: fill.ssn, phone: fill.phone, birthDate: fill.birthDate },
         });
@@ -1111,7 +1229,14 @@ const styles = StyleSheet.create({
 });
 
 
-async function uploadSignature(path: string, token: string, person: Signer, target: PersonTarget, base64: string) {
+async function uploadSignature(
+  path: string,
+  token: string,
+  person: Signer,
+  target: PersonTarget,
+  base64: string,
+  unifiedGuardianConsent = false,
+) {
   const result = await apiRequest<{ ok: boolean }>(`${path}/requests/${target.requestId}/signatures`, {
     token,
     method: "POST",
@@ -1123,6 +1248,7 @@ async function uploadSignature(path: string, token: string, person: Signer, targ
       documentRevision: target.revision,
       personKey: person.personKey,
       consentConfirmed: "true",
+      ...(unifiedGuardianConsent ? { unifiedGuardianConsent: true } : {}),
     }),
   });
   if (!result.ok) throw new Error("서명 저장에 실패했습니다.");
