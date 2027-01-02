@@ -492,7 +492,7 @@ export function ClaimCaseEditor({ onCopied, renderHeader, record, token, onClose
   const copy = useMutation({
     mutationFn: (target: number) => apiRequest<{ case: ClaimCase }>(path + "/copy-insured", {
       token, method: "POST", body: JSON.stringify({
-        insuredCustomerId: target, expectedCustomerId: persistedInsured.current,
+        companyIds: selected, insuredCustomerId: target, expectedCustomerId: persistedInsured.current,
         commonData: { ...data, insured: { ...data.contractor, customerId: target },
           contractor: { ...data.insured, customerId: insuredId } },
       }),

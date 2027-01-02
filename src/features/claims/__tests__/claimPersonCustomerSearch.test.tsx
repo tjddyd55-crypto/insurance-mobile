@@ -44,6 +44,8 @@ const record: ClaimCase = {
 
 beforeEach(() => {
   jest.mocked(apiRequest).mockImplementation(async (path) => {
+    if (path.endsWith("/relations")) return [{ relatedCustomerId: 5 }] as never;
+    if (path.endsWith("/relation-groups")) return [{ members: [{ customerId: 34 }, { customerId: 5 }] }] as never;
     if (path.endsWith("/availability")) return { companies: [] } as never;
     if (path.endsWith("/signature-status")) return { requests: [] } as never;
     if (path.startsWith("/api/customers/search")) {
@@ -186,4 +188,38 @@ test("생년월일 누락 시 세기와 윤년을 확인하고 주민번호가 �
   expect(claimBirthDate({ ssn: "000229-1000000" })).toBeUndefined();
   expect(claimBirthDate({ ssn: "880102" })).toBeUndefined();
   expect(claimBirthDate({ birthDate: "1991-04-03", ssn: "880102-2000000" })).toBe("1991-04-03");
+});
+
+test("이어서 작성에서 연계고객 선택 후 생성된 원본은 새 청구로만 교체한다", async () => {
+  const reopened: ClaimCase = { ...record, id: 42, status: "draft", requests: [
+    { id: 1, insuranceCompanyId: 2, companyName: "보험사", generated: true }
+  ] };
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  const copied = jest.fn();
+  const ui = render(
+    <SafeAreaProvider initialMetrics={{
+      frame: { x: 0, y: 0, width: 390, height: 844 },
+      insets: { left: 0, right: 0, top: 0, bottom: 0 },
+    }}>
+      <DesignSystemProvider>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ClaimCaseEditor record={reopened} onCopied={copied} token="token" onClose={jest.fn()} />
+        </QueryClientProvider>
+      </DesignSystemProvider>
+    </SafeAreaProvider>,
+  );
+
+  try {
+    fireEvent.press(ui.getByText("연계고객"));
+    fireEvent.press(await ui.findByText("검색고객"));
+    const swap = () => ui.getByLabelText("피보험자와 계약자 교체");
+    await waitFor(() => expect(swap().props.accessibilityState.disabled).toBe(false));
+    fireEvent.press(swap());
+    const choices = alert.mock.calls.at(-1)?.[2] ?? [];
+    expect(choices.map(c => c.text)).toEqual(["취소", "새 청구로 저장"]);
+    act(() => { choices[1].onPress?.(); });
+    await waitFor(() => expect(copied).toHaveBeenCalled());
+    expect(apiRequest).toHaveBeenCalledWith("/api/insurance-claim/cases/42/copy-insured",
+      expect.objectContaining({ method: "POST", body: expect.stringContaining('"companyIds":[2]') }));
+  } finally { alert.mockRestore(); }
 });
