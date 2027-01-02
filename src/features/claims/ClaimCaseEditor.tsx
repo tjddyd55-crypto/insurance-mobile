@@ -22,7 +22,7 @@ import { formatCustomerPhone } from "../customers/customerModel";
 import { ClaimAttachmentViewerModal } from "./ClaimAttachmentViewerModal";
 import { ClaimPersonCustomerSearchModal } from "./ClaimPersonCustomerSearchModal";
 import { claimEditorChoiceLabelStyle, claimEditorChoiceSurface } from "./claimEditorChoiceStyle";
-import { resolveClaimStrokeTargets, type PersonTarget, type SignatureStatus, type Signer } from "./claimStrokeTargets";
+import { verifyUploadedSignatures, signatureBlockers, resolveClaimStrokeTargets, type PersonTarget, type SignatureStatus, type Signer } from "./claimStrokeTargets";
 import { ClaimSignaturePad } from "./ClaimSignaturePad";
 import { CustomerAppAttachmentFileRow } from "./CustomerAppAttachmentFileRow";
 import type { Attachment, ClaimCase, CommonData, Company, Request } from "./claimCaseApi";
@@ -178,6 +178,8 @@ export function ClaimCaseEditor({ renderHeader, record, token, onClose, onHistor
             }
           }
         }
+        const verified = await readSignatures(savePath);
+        verifyUploadedSignatures(verified.requests, uploads);
         setSavedVisuals(previous => ({
           ...previous,
           ...Object.fromEntries(uploads.map(({ person, targets, png }) => [
@@ -369,6 +371,9 @@ export function ClaimCaseEditor({ renderHeader, record, token, onClose, onHistor
   const generate = useMutation({
     mutationFn: async (includeSignatures: boolean) => {
       const currentPath = saved && !includeSignatures ? path : await save.mutateAsync(includeSignatures);
+      const status = await readSignatures(currentPath);
+      const issues = signatureBlockers(status.requests, requests);
+      if (issues) throw new Error(issues);
       return apiRequest<{ case: ClaimCase }>(`${currentPath}/generate`, { token, method: "POST", body: "{}", timeoutMs: 120_000 });
     },
     onMutate: () => { setSaveNotice(null); setFileNotice(""); },
@@ -764,9 +769,10 @@ export function ClaimCaseEditor({ renderHeader, record, token, onClose, onHistor
                 ) : (
                   <ClaimSignaturePad key={JSON.stringify([person.personKey, person.targets.map(target => target.revision), canvasVersions[person.personKey]])}
                     busy={busy} disabled={canvasDisabled} onDrawingChange={setDrawing}
-                    onChange={png => setStrokes(previous => ({ ...previous, [person.personKey]: { png, person, targets: saved ? targets : [], data, companies: selected } }))} />
+                    onChange={png => { setSaveNotice(null); setStrokes(previous => ({ ...previous, [person.personKey]: { png, person, targets: saved ? targets : [], data, companies: selected } })); }} />
                 )}
                 {!isRemote ? <Button label="재작성" size="sm" variant="secondary" disabled={unavailable || isRemote || (!signed && !strokes[person.personKey])} onPress={() => {
+                    setSaveNotice(null);
                     setStrokes(previous => Object.fromEntries(Object.entries(previous).filter(([key]) => key !== person.personKey)));
                     setRewriting(previous => previous.includes(person.personKey) ? previous : [...previous, person.personKey]);
                     setCanvasVersions(previous => ({ ...previous, [person.personKey]: (previous[person.personKey] ?? 0) + 1 }));

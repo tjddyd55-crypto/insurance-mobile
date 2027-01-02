@@ -38,7 +38,7 @@ canvas.onpointermove = e => {
   drawn = true;
   document.querySelector('.hint').hidden = true;
 };
-canvas.onpointerup = canvas.onpointercancel = e => { if (pointer === e.pointerId) { pointer = null; window.ReactNativeWebView.postMessage("idle"); window.exportSignature(); } };
+canvas.onpointerup = canvas.onpointercancel = e => { if (pointer === e.pointerId) { pointer = null; window.exportSignature(); window.ReactNativeWebView.postMessage("idle"); } };
 window.clearSignature = () => { pointer = null; drawn = false; ctx.clearRect(0,0,canvas.width,canvas.height); };
 window.exportSignature = () => window.ReactNativeWebView.postMessage(drawn ? canvas.toDataURL('image/png') : '');
 </script></body></html>`;

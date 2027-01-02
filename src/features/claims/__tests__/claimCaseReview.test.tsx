@@ -132,6 +132,7 @@ test("opens a fresh draft for attachments and reuses it for signing and PDF gene
   const created = { ...record, id: 12 };
   const request = { id: 56, companyName: "테스트 보험사", generated: false, insuranceCompanyId: 78 };
   let selected = false;
+  let remoteSigned = false;
   let attached = false;
   const uploaded = { id: "test-file", fileName: "test.pdf", contentType: "application/pdf" };
   const appendUpload = jest.spyOn(formDataUploadPart, "appendPickedFiles");
@@ -155,7 +156,7 @@ test("opens a fresh draft for attachments and reuses it for signing and PDF gene
     if (path === "/api/insurance-claim/cases/12/companies") selected = true;
     if (path === "/api/insurance-claim/cases/12/signature-status") return { requests: selected ? [{
       requestId: 56, documentRevision: "v1", documentsReady: true,
-      requiredSigners: [{ role: "insured", personName: person.name, personKey: "person1", state: "missing" }],
+      requiredSigners: [{ role: "insured", personName: person.name, personKey: "person1", label: "피보험자", state: remoteSigned ? "signed" : "missing" }],
     }] : [] } as never;
     if (path === "/api/insurance-claim/cases/12/sign-links") return { url: "https://example.test/claim-sign/test-link" } as never;
     if (path === "/api/insurance-claim/cases/12/attachments") attached = true;
@@ -197,6 +198,8 @@ test("opens a fresh draft for attachments and reuses it for signing and PDF gene
   fireEvent.press(ui.getByRole("radio", { name: "비대면서명" }));
   fireEvent.press(ui.getByRole("button", { name: "비대면 서명 링크 공유" }));
   await waitFor(() => expect(share).toHaveBeenCalledWith({ message: "https://example.test/claim-sign/test-link" }));
+  // The recipient completes the signature after sharing, before preview.
+  remoteSigned = true;
   await waitFor(() => expect(attachment).toBeEnabled());
   fireEvent.press(attachment);
   expect(await ui.findByText("test.pdf")).toBeTruthy();
@@ -296,6 +299,7 @@ test("generates PDF without a consent alert when an in-person signature is prese
     },
     requests: [{ id: 56, companyName: "테스트 보험사", generated: false, insuranceCompanyId: 78 }],
   };
+  let signatureSaved = false;
   const api = jest.mocked(apiRequest);
   api.mockClear();
   api.mockImplementation(async (path, options) => {
@@ -304,9 +308,12 @@ test("generates PDF without a consent alert when an in-person signature is prese
     ] } as never;
     if (path.endsWith("/signature-status")) return { requests: [{
       requestId: 56, documentRevision: "v1", documentsReady: true,
-      requiredSigners: [{ role: "insured", personName: person.name, personKey: "person1", state: "missing" }],
+      requiredSigners: [{ role: "insured", personName: person.name, personKey: "person1", label: "피보험자", state: signatureSaved ? "signed" : "missing" }],
     }] } as never;
-    if (path.endsWith("/signatures")) return { ok: true } as never;
+    if (path.endsWith("/signatures") && options?.method === "POST") {
+      signatureSaved = true;
+      return { ok: true } as never;
+    }
     if (path.endsWith("/generate") && options?.method === "POST") {
       return { case: { ...record, requests: [{ ...record.requests[0], generated: true }] } } as never;
     }
