@@ -32,3 +32,31 @@ export function resolveClaimStrokeTargets(person: Signer, targets: PersonTarget[
   }
   return { person: { ...person, personKey }, targets: applicable.map(match => match.target) };
 }
+
+export function verifyUploadedSignatures(rows: SignatureStatus[], uploads: {person: Signer; targets: PersonTarget[]}[]) {
+  for (const {person, targets} of uploads) {
+    for (const target of targets) {
+      const row = rows.find(item => item.requestId === target.requestId);
+      const match = row?.requiredSigners.find(item =>
+        item.role === person.role && item.personKey === person.personKey);
+      if (row?.documentRevision !== target.revision || !match || match.missingSigner || match.state !== "signed") {
+        throw new Error(person.label + " 서명 저장을 확인하지 못했습니다. 입력한 서명은 유지됩니다. 전송 상태를 확인하고 다시 저장해 주세요.");
+      }
+    }
+  }
+}
+
+export function signatureBlockers(rows: SignatureStatus[], companies: {id:number;companyName:string|null}[]) {
+  const issues = new Set<string>();
+  for (const row of rows) {
+    if (!row.documentsReady || row.locked) continue;
+    const company = companies.find(item => item.id === row.requestId)?.companyName;
+    for (const signer of row.requiredSigners) {
+      if (signer.state === "signed" && !signer.missingSigner) continue;
+      const reason = signer.missingSigner ? "서명자 정보 확인 필요" :
+        signer.state === "stale" ? "문서 변경으로 재서명 필요" : "서명 미완료";
+      issues.add((company ? company + " · " : "") + signer.label + " " + reason);
+    }
+  }
+  return [...issues].join("\n");
+}
