@@ -1,3 +1,4 @@
+import { apiRequest } from "../../api/client";
 import { claimBirthDate } from "./claimBirthDate";
 import { ClaimCustomerResult, ClaimSearchField } from "./ClaimCustomerSearch";
 import { useMemo, useState } from "react";
@@ -19,6 +20,7 @@ export type ClaimPersonCustomerFill = {
 };
 
 type Props = {
+  relatedTo?: number | null;
   visible: boolean;
   token: string;
   disabled?: boolean;
@@ -28,6 +30,7 @@ type Props = {
 
 
 export function ClaimPersonCustomerSearchModal({
+  relatedTo,
   visible,
   token,
   disabled = false,
@@ -38,18 +41,29 @@ export function ClaimPersonCustomerSearchModal({
   const [pendingId, setPendingId] = useState<number | null>(null);
   const [pickError, setPickError] = useState("");
   const query = useQuery({
-    queryKey: ["claim-person-customer-search", token, search.trim()],
-    queryFn: () => searchCustomers(token, search, { limit: 30 }),
-    enabled: visible && Boolean(token) && search.trim().length >= 1,
+    queryKey: ["claim-person-customer-search", token, relatedTo, search.trim()],
+    queryFn: async () => {
+      if (!relatedTo) return searchCustomers(token, search, { limit: 30 });
+      const base = `/api/customers/${relatedTo}`;
+      const [relations, groups] = await Promise.all([
+        apiRequest<{ relatedCustomerId: number }[]>(base + "/relations", { token }),
+        apiRequest<{ members: { customerId: number }[] }[]>(base + "/relation-groups", { token }),
+      ]);
+      const ids = new Set([...relations.map(r => Number(r.relatedCustomerId)),
+        ...groups.flatMap(g => g.members.map(m => Number(m.customerId)))]);
+      ids.delete(Number(relatedTo));
+      return Promise.all([...ids].filter(id => id > 0).map(id => getCustomer(token, id)));
+    },
+    enabled: visible && Boolean(token) && Boolean(relatedTo || search.trim()),
   });
   const rows = useMemo(() => {
     const list = query.data ?? [];
     const trimmed = search.trim();
-    if (!trimmed) return [];
+    if (!trimmed) return relatedTo ? list : [];
     return list.filter((row) =>
       matchesCustomerPickerQuery({ name: row.name ?? "", phone: row.phone ?? "" }, trimmed),
     );
-  }, [query.data, search]);
+  }, [query.data, search, relatedTo]);
 
   const close = () => {
     if (pendingId) return;
@@ -84,7 +98,7 @@ export function ClaimPersonCustomerSearchModal({
     <KeyboardAwareModal visible={visible} animationType="slide" onRequestClose={close}>
       <Screen scroll={false}>
         <Stack gap="sm" style={styles.body}>
-          <AppText variant="heading">고객 검색</AppText>
+          <AppText variant="heading">{relatedTo ? "연계고객" : "고객 검색"}</AppText>
           <AppText variant="caption" color="textSecondary">
             이름 또는 연락처로 검색합니다. 목록에는 주민등록번호가 표시되지 않습니다.
           </AppText>
@@ -95,7 +109,7 @@ export function ClaimPersonCustomerSearchModal({
               setPickError("");
               setSearch(value);
             }}
-            autoFocus
+            autoFocus={!relatedTo}
           />
           {query.isFetching ? (
             <View style={styles.loadingRow}>
@@ -113,11 +127,11 @@ export function ClaimPersonCustomerSearchModal({
             keyboardShouldPersistTaps="handled"
             style={styles.list}
             ListEmptyComponent={
-              !query.isFetching && search.trim() ? (
+              !query.isFetching && (relatedTo || search.trim()) ? (
                 <AppText variant="caption" color="textSecondary" style={styles.empty}>
                   검색 결과가 없습니다.
                 </AppText>
-              ) : !search.trim() ? (
+              ) : !relatedTo && !search.trim() ? (
                 <AppText variant="caption" color="textSecondary" style={styles.empty}>
                   검색어를 입력해 주세요.
                 </AppText>

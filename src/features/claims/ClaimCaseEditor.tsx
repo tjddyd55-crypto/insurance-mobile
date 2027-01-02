@@ -1,3 +1,4 @@
+import { searchCustomers } from "../customers/customerSearchApi";
 import {FaxPanel} from "./FaxPanel";
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
@@ -54,7 +55,8 @@ function buildFaxDataVersion(
     .join("|")}`;
 }
 
-export function ClaimCaseEditor({ renderHeader, record, token, onClose, onHistory = onClose, customerSummary }: {
+export function ClaimCaseEditor({ onCopied, renderHeader, record, token, onClose, onHistory = onClose, customerSummary }: {
+  onCopied?: (next: ClaimCase) => void;
   renderHeader?: (handleMenu: (open: () => void) => void) => ReactNode;
   record: ClaimCase; token: string; onClose: () => void; onHistory?: (id: number | null) => void;
   customerSummary?: { name?: string | null; birthDate?: string | null; phone?: string | null };
@@ -63,7 +65,7 @@ export function ClaimCaseEditor({ renderHeader, record, token, onClose, onHistor
   const queryClient = useQueryClient();
   const [insuredId, setInsuredId] = useState(record.customerId);
   const [linkedInsured, setLinkedInsured] = useState(record.commonData.insured);
-  const [contractorId, setContractorId] = useState<number | null>(null);
+  const [pickedId, setContractorId] = useState<number | null | undefined>(record.commonData.contractor?.customerId ?? undefined);
   const [attachmentChanges, setAttachmentChanges] = useState(false);
   const [attachments, setAttachments] = useState(record.attachments);
   const [requests, setRequests] = useState(record.requests);
@@ -280,7 +282,7 @@ export function ClaimCaseEditor({ renderHeader, record, token, onClose, onHistor
   const [consumedFaxOpenTick, setConsumedFaxOpenTick] = useState(0);
   const [pdfGenerationEpoch, setPdfGenerationEpoch] = useState(0);
   const [personSearch, setPersonSearch] = useState<
-    null | { kind: "person"; key: "contractor" | "beneficiary" } | { kind: "notify" }
+    null | { kind: "person"; related?: boolean; key: "contractor" | "beneficiary" } | { kind: "notify" }
   >(null);
   const [review, setReview] = useState<Review | null>(null);
   const [localPdf, setLocalPdf] = useState<string | null>(null);
@@ -487,7 +489,22 @@ export function ClaimCaseEditor({ renderHeader, record, token, onClose, onHistor
   const showFaxPanel = Boolean(caseId && (faxOpenTick > 0 || faxRequestIds.length > 0));
   const canViewClaimPdf = Boolean(selected.length && (!needsPdfRegeneration() || editable));
   const canOpenFax = Boolean(selected.length && editable);
-  const busy = openLocalPdf.isPending || imagePreview.isPending || prepareSignature.isPending || save.isPending
+  const copy = useMutation({
+    mutationFn: (target: number) => apiRequest<{ case: ClaimCase }>(path + "/copy-insured", {
+      token, method: "POST", body: JSON.stringify({
+        companyIds: selected, insuredCustomerId: target, expectedCustomerId: persistedInsured.current,
+        commonData: { ...data, insured: { ...data.contractor, customerId: target },
+          contractor: { ...data.insured, customerId: insuredId } },
+      }),
+    }),
+    onSuccess: result => {
+      void queryClient.invalidateQueries({ queryKey: ["insurance-claim-cases"] });
+      onCopied?.(result.case);
+    },
+    onError: () => Alert.alert("새 청구 저장 실패", "고객 정보와 첨부 상태를 확인해 주세요."),
+    retry: false,
+  });
+  const busy = copy.isPending || openLocalPdf.isPending || imagePreview.isPending || prepareSignature.isPending || save.isPending
     || pickFiles.isPending || importFile.isPending || generate.isPending || transfer.isPending
     || viewClaimPdf.isPending || openFaxFlow.isPending;
   const saveFromEditor = (afterSave?: () => void) => {
@@ -520,10 +537,25 @@ export function ClaimCaseEditor({ renderHeader, record, token, onClose, onHistor
     setSaved(false);
     setData((current) => ({ ...current, ...patch }));
   };
-  const intake = Boolean(caseId && (!record.id || record.entryType === "new" || record.entryType === "customer_app"));
-  const swapReason = (!intake && caseId) || requests.length || persistedCompanies.length || Object.keys(strokes).length
-    ? "보험사 저장 및 서명 전 청구에서 교체할 수 있습니다."
-    : intake && (!signatures.isSuccess || signatures.isFetching || signatures.data.requests.length)
+  const legacy = useQuery({
+    queryKey: ["claim-contractor-match", token, record.id, record.commonData.contractor?.name],
+    enabled: Boolean(record.id && pickedId === undefined && data.contractorMode === "different" &&
+      data.contractor.name?.trim() && data.contractor.ssn?.replace(/\D/g, "").length === 13),
+    queryFn: async () => {
+      const name = data.contractor.name.trim();
+      const matches = (await searchCustomers(token, name, { limit: 30 })).filter(c =>
+        c.name?.trim() === name && c.ssn?.replace(/\D/g, "") === data.contractor.ssn.replace(/\D/g, ""));
+      return matches.length === 1 ? matches[0].id : null;
+    },
+    gcTime: 0, retry: false,
+  });
+  const contractorId = pickedId === undefined ? legacy.data : pickedId;
+  const copyOnly = Boolean(caseId && ((record.status && record.status !== "draft") ||
+    requests.some(r => r.generated) || signatures.data?.requests.some(r =>
+      r.locked || r.requiredSigners?.some(s => s.state !== "missing"))));
+  const swapReason = Object.keys(strokes).length
+    ? "작성 중인 서명을 먼저 확인해 주세요."
+    : caseId && (!signatures.isSuccess || signatures.isFetching)
       ? "서명 상태를 확인한 후 교체할 수 있습니다."
     : !data.contractor.name?.trim() || !contractorId
       ? "교체하려면 계약자를 고객 검색에서 선택해 주세요."
@@ -531,8 +563,25 @@ export function ClaimCaseEditor({ renderHeader, record, token, onClose, onHistor
         ? "피보험자 정보를 먼저 확인해 주세요."
         : insuredId === contractorId ? "서로 다른 고객을 선택해 주세요." : "";
   const swapPeople = () => {
-    if (!editable || busy || drawing || swapReason || (!intake && caseIdRef.current) || creationRef.current ||
+    if (!editable || busy || drawing || swapReason || creationRef.current ||
         data.contractorMode !== "different" || !contractorId || !insuredId) return;
+    if (caseId && persistedInsured.current === insuredId && onCopied) {
+      Alert.alert("피보험자와 계약자 교체", copyOnly
+        ? "원본을 보존하고 서명과 PDF를 제외한 새 청구로 저장합니다."
+        : "기존 청구를 수정하거나 원본을 유지하고 새 청구로 저장할 수 있습니다.", [
+        { text: "취소", style: "cancel" },
+        ...(!copyOnly ? [{ text: "기존 청구 수정", onPress: switchLocal }] : []),
+        { text: "새 청구로 저장", onPress: () => {
+          if (attachmentChanges) return Alert.alert("변경한 첨부파일을 먼저 저장해 주세요.");
+          copy.mutate(contractorId);
+        } },
+      ]);
+      return;
+    }
+    if (!copyOnly) switchLocal();
+  };
+  const switchLocal = () => {
+    if (!contractorId || !insuredId) return;
     setSaveNotice(null);
     setSaved(false);
     setRemoteRoles({});
@@ -568,13 +617,19 @@ export function ClaimCaseEditor({ renderHeader, record, token, onClose, onHistor
         </Stack>
       ) : <AppText variant="label">{title}</AppText>}
       {options?.customerSearch ? (
-        <Button
+        <Inline>
+          <View style={{ flex: 1 }}><Button
           label="고객 검색"
           variant="secondary"
           size="sm"
           disabled={!editable || busy}
           onPress={() => setPersonSearch({ kind: "person", key: key as "contractor" | "beneficiary" })}
-        />
+        /></View>
+          {key === "contractor" && <View style={{ flex: 1 }}>
+            <Button label="연계고객" variant="secondary" size="sm" disabled={!editable || busy || !insuredId}
+              onPress={() => setPersonSearch({ kind: "person", key, related: true })} />
+          </View>}
+        </Inline>
       ) : null}
       {PERSON_FIELDS.map(([field, label]) => (
         <TextField key={field} label={label} value={key !== "beneficiary" && field === "ssn" ? formatKoreanResidentNumber(data[key]?.[field]) :
@@ -584,7 +639,7 @@ export function ClaimCaseEditor({ renderHeader, record, token, onClose, onHistor
           editable={editable && !busy}
           onChangeText={(value) => {
             if (key === "contractor" && field !== "phone") setContractorId(null);
-            update({ [key]: { ...data[key], [field]: value } });
+            update({ [key]: { ...data[key], ...(key === "contractor" && field !== "phone" ? {customerId: null} : {}), [field]: value } });
           }} />
       ))}
     </Stack>
@@ -941,6 +996,8 @@ export function ClaimCaseEditor({ renderHeader, record, token, onClose, onHistor
       </Screen>
     </KeyboardAwareModal> : null}
     <ClaimPersonCustomerSearchModal
+      key={personSearch?.kind === "person" && personSearch.related ? String(insuredId) : "search"}
+      relatedTo={personSearch?.kind === "person" && personSearch.related ? insuredId : null}
       visible={personSearch !== null}
       token={token}
       disabled={!editable || busy}
@@ -959,7 +1016,7 @@ export function ClaimCaseEditor({ renderHeader, record, token, onClose, onHistor
         }
         if (personSearch.key === "contractor") setContractorId(fill.customerId);
         update({
-          [personSearch.key]: { name: fill.name, ssn: fill.ssn, phone: fill.phone, birthDate: fill.birthDate },
+          [personSearch.key]: { customerId: fill.customerId, name: fill.name, ssn: fill.ssn, phone: fill.phone, birthDate: fill.birthDate },
         });
       }}
     />
