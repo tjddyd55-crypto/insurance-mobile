@@ -94,7 +94,7 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
     const base = cloneCustomerFormState(EMPTY_CUSTOMER_FORM);
     if (mode !== 'create') return base;
     if (entrySource === 'contact') {
-      return { ...base, name: params.name ?? '', phone: params.phone ?? '', smsOptOut: true, contractStatus: 'UNCONTRACTED' as const };
+      return { ...base, name: params.name ?? '', phone: params.phone ?? '', smsOptOut: true, contractStatus: 'CONTRACTED' as const };
     }
     return { ...base, contractStatus: 'CONTRACTED' as const };
   });
