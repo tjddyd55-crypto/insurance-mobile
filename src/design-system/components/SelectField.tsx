@@ -107,12 +107,12 @@ export function SelectField({
                   setOpen(false);
                 }}
               >
-                <AppText style={styles.optionLabel} numberOfLines={2}>
+                <AppText color={isSelected ? 'text' : 'textSecondary'} variant={isSelected ? 'bodyStrong' : 'body'} style={styles.optionLabel} numberOfLines={2}>
                   {option.label}
                 </AppText>
                 {isSelected ? (
                   <AppText color="primary" variant="bodyStrong">
-                    ✓
+                    ●
                   </AppText>
                 ) : null}
               </Pressable>
@@ -158,8 +158,8 @@ function createStyles(theme: AppTheme) {
       gap: theme.spacing.sm,
     },
     optionSelected: {
-      borderColor: theme.colors.primary,
-      backgroundColor: theme.colors.primarySoft,
+      borderColor: theme.colors.text,
+      backgroundColor: theme.colors.surface,
     },
     optionLabel: { flex: 1 },
   });

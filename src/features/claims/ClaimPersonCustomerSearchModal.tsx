@@ -1,3 +1,4 @@
+import { claimBirthDate } from "./claimBirthDate";
 import { ClaimCustomerResult, ClaimSearchField } from "./ClaimCustomerSearch";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, StyleSheet, View } from "react-native";
@@ -66,7 +67,7 @@ export function ClaimPersonCustomerSearchModal({
       onSelect({
         customerId,
         name: record.name?.trim() ?? "",
-        birthDate: record.birthDate ?? undefined,
+        birthDate: claimBirthDate(record),
         ssn: record.ssn?.trim() ?? "",
         phone: record.phone?.trim() ?? "",
       });

@@ -307,7 +307,7 @@ export function ClaimsScreen({
   return (
     <View style={styles.root}>
       {editor && token ? (
-        <ClaimCaseEditor key={editor.id} record={editor} token={token} customerSummary={customer?.id === editor.customerId ? customer : undefined} onClose={() => {
+        <ClaimCaseEditor renderHeader={modalMenu => <AppHeader title="청구 작성" modalMenu={modalMenu} showBillingStatus={false} />} key={editor.id} record={editor} token={token} customerSummary={customer?.id === editor.customerId ? customer : undefined} onClose={() => {
           if (mode === "new") clearNewClaimEntry();
           else setEditor(null);
           void client.invalidateQueries({ queryKey: ["insurance-claim-cases"] });

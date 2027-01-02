@@ -25,6 +25,7 @@ export const APP_HEADER_TITLE_TEXT_PROPS = {
 type AppHeaderProps = {
   title: string;
   showMenu?: boolean;
+  modalMenu?: (open: () => void) => void;
   showBack?: boolean;
   onBackPress?: () => void;
   subtitle?: string;
@@ -35,6 +36,7 @@ type AppHeaderProps = {
 export function AppHeader({
   title,
   showMenu = true,
+  modalMenu,
   showBack = false,
   onBackPress,
   subtitle,
@@ -47,13 +49,13 @@ export function AppHeader({
   const { isDevApp } = getEnvironmentConfig();
   const theme = useAppTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const titleLabel = showBack
+  const titleLabel = showBack || modalMenu
     ? title
     : formatGaBannerLabel(user?.gaName, user?.gaCode, user?.username);
   const billingVisible = showBillingStatus ?? !showBack;
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={styles.safe} edges={modalMenu ? [] : ['top']}>
       <View style={styles.wrap}>
         {showBack || showMenu ? (
           <View style={styles.leading}>
@@ -68,7 +70,7 @@ export function AppHeader({
             ) : (
               <IconButton
                 accessibilityLabel="메뉴 열기"
-                onPress={() => openAppDrawer(navigation)}
+                onPress={() => modalMenu ? modalMenu(() => openAppDrawer(navigation)) : openAppDrawer(navigation)}
                 icon={(color) => (
                   <AppText accessibilityElementsHidden style={[styles.menuIcon, { color }]}>☰</AppText>
                 )}

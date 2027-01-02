@@ -1,9 +1,10 @@
+import { claimBirthDate } from "./claimBirthDate";
 import { ActivityIndicator, Pressable, StyleSheet } from "react-native";
 import { AppText, TextField, useAppTheme } from "../../design-system";
 import { customerGenderLabel, formatCustomerPhone } from "../customers/customerModel";
 import type { CustomerRecord } from "../customers/types";
 
-type Result = Pick<CustomerRecord, "name" | "birthDate" | "gender" | "phone">;
+type Result = Pick<CustomerRecord, "name" | "birthDate" | "gender" | "phone"> & { ssn?: string };
 
 export function ClaimSearchField({ value, onChangeText, disabled, autoFocus }: {
   value: string; onChangeText: (value: string) => void; disabled?: boolean; autoFocus?: boolean;
@@ -17,9 +18,9 @@ export function ClaimCustomerResult({ customer, disabled, pending, onPress }: {
 }) {
   const theme = useAppTheme();
   const name = customer.name?.trim() || "이름 없음";
-  const date = customer.birthDate?.trim().match(/^(\d{4})[-.]?(\d{2})[-.]?(\d{2})(?:T.*)?$/);
+  const date = claimBirthDate(customer);
   const details = [
-    date ? date.slice(1).join(".") : "생년월일 미등록",
+    date ? date.replace(/-/g, ".") : "생년월일 미등록",
     customer.gender ? customerGenderLabel(customer.gender) : "성별 미등록",
     customer.phone?.trim() ? formatCustomerPhone(customer.phone) : "연락처 미등록",
   ].join(" · ");

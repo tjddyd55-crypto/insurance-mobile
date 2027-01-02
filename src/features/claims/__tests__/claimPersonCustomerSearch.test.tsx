@@ -1,3 +1,4 @@
+import { claimBirthDate } from "../claimBirthDate";
 import { Alert } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
@@ -46,7 +47,7 @@ beforeEach(() => {
     if (path.endsWith("/availability")) return { companies: [] } as never;
     if (path.endsWith("/signature-status")) return { requests: [] } as never;
     if (path.startsWith("/api/customers/search")) {
-      return [{ id: 5, name: "검색고객", phone: "01099998888", gender: "female", birthDate: "1988-01-02" }] as never;
+      return [{ id: 5, name: "검색고객", phone: "01099998888", gender: "female", birthDate: null, ssn: "880102-2000000" }] as never;
     }
     if (path === "/api/customers/5") {
       return { id: 5, name: "검색고객", phone: "01099998888", ssn: "8801021234567" } as never;
@@ -135,7 +136,7 @@ test("고객앱 접수에서 두 번 교체해도 첨부를 유지하고 같은 
   expect(ui.getByDisplayValue("010-1111-2222")).toBeTruthy();
   swap();
   expect(ui.getByText("접수.pdf")).toBeTruthy();
-  expect(ui.getByText("첨부파일 전체 삭제 (1개)")).toBeTruthy();
+  expect(ui.getByLabelText("첨부파일 전체 삭제 (1개)")).toBeTruthy();
   fireEvent.press(ui.getAllByRole("button", { name: "저장" }).at(-1)!);
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/api/insurance-claim/cases/12/insured",
     expect.objectContaining({ method: "PATCH", body: expect.stringContaining('"insuredCustomerId":5') })));
@@ -165,7 +166,7 @@ test("첨부 전체 삭제는 취소 시 유지하고 확인 시 현재 목록�
   );
 
   try {
-    const press = () => fireEvent.press(ui.getByText("첨부파일 전체 삭제 (2개)"));
+    const press = () => fireEvent.press(ui.getByLabelText("첨부파일 전체 삭제 (2개)"));
     press();
     expect(alert.mock.calls[0][2]?.[0].style).toBe("cancel");
     expect(ui.getByText("촬영.jpg")).toBeTruthy();
@@ -178,4 +179,11 @@ test("첨부 전체 삭제는 취소 시 유지하고 확인 시 현재 목록�
   } finally {
     alert.mockRestore();
   }
+});
+
+test("생년월일 누락 시 세기와 윤년을 확인하고 주민번호가 불완전하면 추정하지 않는다", () => {
+  expect(claimBirthDate({ ssn: "000229-3000000" })).toBe("2000-02-29");
+  expect(claimBirthDate({ ssn: "000229-1000000" })).toBeUndefined();
+  expect(claimBirthDate({ ssn: "880102" })).toBeUndefined();
+  expect(claimBirthDate({ birthDate: "1991-04-03", ssn: "880102-2000000" })).toBe("1991-04-03");
 });

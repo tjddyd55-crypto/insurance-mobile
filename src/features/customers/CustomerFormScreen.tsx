@@ -94,9 +94,9 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
     const base = cloneCustomerFormState(EMPTY_CUSTOMER_FORM);
     if (mode !== 'create') return base;
     if (entrySource === 'contact') {
-      return { ...base, name: params.name ?? '', phone: params.phone ?? '', smsOptOut: true, contractStatus: 'UNCONTRACTED' as const };
+      return { ...base, name: params.name ?? '', phone: params.phone ?? '', smsOptOut: true, contractStatus: 'CONTRACTED' as const };
     }
-    return { ...base, contractStatus: params.contractStatus === 'UNCONTRACTED' ? 'UNCONTRACTED' as const : 'CONTRACTED' as const };
+    return { ...base, contractStatus: 'CONTRACTED' as const };
   });
   const queryClient = useQueryClient();
   const theme = useAppTheme();
@@ -476,8 +476,8 @@ export function CustomerFormScreen({ mode, customerId }: CustomerFormScreenProps
                 onFocus={revealOnInputFocus}
               />
             ) : null}
-            <CustomerContractButtons value={form.contractStatus ?? "CONTRACTED"}
-              onChange={(value) => updateField("contractStatus", value)} />
+            {mode === 'edit-basic' ? <CustomerContractButtons value={form.contractStatus ?? "CONTRACTED"}
+              onChange={(value) => updateField("contractStatus", value)} /> : null}
             {renderDriverChoice()}
             <Inline align="center" justify="space-between" style={styles.toggleRow}>
               <AppText variant="label">중요 고객</AppText>
