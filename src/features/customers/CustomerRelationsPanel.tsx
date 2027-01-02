@@ -8,7 +8,6 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import {
   AppText,
   Button,
-  Inline,
   ModalShell,
   SelectField,
   Stack,
@@ -43,7 +42,6 @@ import {
 import { customerDetailPath } from "./customerWorkspaceNavigation";
 import {
   CollapsibleDetailSection,
-  DetailSubsectionLabel,
 } from "./CollapsibleDetailSection";
 
 type PickerMode =
@@ -234,11 +232,14 @@ export function CustomerRelationsPanel({ customerId }: { customerId: number }) {
     }
   };
 
-  const renderGroup = (group: CustomerRelationGroup) => (
+  const renderGroup = (group: CustomerRelationGroup) => {
+    const others = group.members.filter(member => !member.isCurrentCustomer);
+    return (
     <Stack key={group.id} gap="xs" style={styles.groupBlock}>
-      <Inline justify="space-between" align="center">
+      <View style={styles.groupHeader}>
+        <AppText variant="caption" color="textSecondary">가족 그룹</AppText>
         <AppText variant="bodyStrong">{group.name}</AppText>
-        <Inline gap="xs">
+        <View style={styles.actions}>
           <Button
             label="구성원 추가"
             size="sm"
@@ -261,32 +262,28 @@ export function CustomerRelationsPanel({ customerId }: { customerId: number }) {
               })
             }
           />
-        </Inline>
-      </Inline>
-      {group.members.filter((member) => !member.isCurrentCustomer).map((member, index, members) => (
-        <Pressable
+        </View>
+      </View>
+      <AppText variant="bodyStrong" style={styles.heading}>다른 구성원 {others.length}명</AppText>
+      {!others.length && <AppText variant="caption" color="textSecondary" style={styles.heading}>현재 고객 외에 등록된 구성원이 없습니다.</AppText>}
+      {others.map((member, index, members) => (
+        <View
           key={`${group.id}-${member.customerId}`}
-          accessibilityRole="button"
-          onPress={() => openRelated(member.customerId)}
           style={[
             styles.row,
             index === members.length - 1 && styles.rowLast,
-            member.isCurrentCustomer && styles.currentRow,
           ]}
         >
-          <View style={styles.rowText}>
-            <AppText variant="bodyStrong">
-              {member.name}
-              {member.isCurrentCustomer ? " · 현재" : ""}
-            </AppText>
-            <AppText variant="caption" color="textSecondary">
-              {member.relationshipLabel || "관계 미지정"}
-              {member.phone ? ` · ${formatCustomerPhone(member.phone)}` : ""}
-            </AppText>
-          </View>
-          {!member.isCurrentCustomer ? (
+          <Pressable accessibilityRole="button" onPress={() => openRelated(member.customerId)} style={styles.rowText}>
+            <View style={styles.identity}>
+              <AppText variant="bodyStrong" style={styles.wrap}>{member.name}</AppText>
+              <View style={styles.badge}><AppText variant="caption">{member.relationshipLabel || "관계 미지정"}</AppText></View>
+            </View>
+            <AppText variant="caption" color="textSecondary">{member.phone ? formatCustomerPhone(member.phone) : "연락처 없음"}</AppText>
+          </Pressable>
             <Button
               label="제외"
+              accessibilityLabel={`${member.name} 구성원 제외`}
               size="sm"
               variant="ghost"
               onPress={() =>
@@ -298,11 +295,11 @@ export function CustomerRelationsPanel({ customerId }: { customerId: number }) {
                 })
               }
             />
-          ) : null}
-        </Pressable>
+        </View>
       ))}
     </Stack>
-  );
+    );
+  };
 
   return (
     <>
@@ -317,9 +314,9 @@ export function CustomerRelationsPanel({ customerId }: { customerId: number }) {
         ) : groups.length ? (
           groups.map(renderGroup)
         ) : (
-          <>
-            <DetailSubsectionLabel label="그룹" />
-            <Inline justify="space-between" align="center">
+          <View style={styles.groupHeader}>
+            <AppText variant="bodyStrong">가족 그룹</AppText>
+            <View style={styles.actions}>
               <AppText variant="caption" color="textSecondary">
                 등록된 그룹이 없습니다.
               </AppText>
@@ -334,38 +331,38 @@ export function CustomerRelationsPanel({ customerId }: { customerId: number }) {
                   setPicker({ kind: "family-create" });
                 }}
               />
-            </Inline>
-          </>
+            </View>
+          </View>
         )}
 
-        <DetailSubsectionLabel label="개별 연결" />
-        <Inline justify="flex-end">
+        <Stack gap="xs" style={styles.individualBlock}>
+        <View style={[styles.actions, styles.individualHeader]}>
+          <AppText variant="bodyStrong">개별 연결{relationsQuery.isSuccess ? ` ${individualRelations.length}명` : ""}</AppText>
           <Button
-            label="개별 연결"
+            label="고객 연결"
             size="sm"
             variant="secondary"
             onPress={() => setPicker({ kind: "legacy-add" })}
           />
-        </Inline>
+        </View>
         {relationsQuery.isLoading ? (
           <AppText variant="caption">연결 고객을 불러오는 중…</AppText>
         ) : individualRelations.length ? (
           individualRelations.map((relation, index) => (
-            <Pressable
+            <View
               key={`relation:${relation.relatedCustomerId}:${relation.createdAt}`}
-              accessibilityRole="button"
-              onPress={() => openRelated(relation.relatedCustomerId)}
               style={[styles.row, index === individualRelations.length - 1 && styles.rowLast]}
             >
-              <View style={styles.rowText}>
+              <Pressable accessibilityRole="button" onPress={() => openRelated(relation.relatedCustomerId)} style={styles.rowText}>
                 <AppText variant="bodyStrong">{relation.relatedName}</AppText>
                 <AppText variant="caption" color="textSecondary">
                   {relation.relatedPhone
                     ? formatCustomerPhone(relation.relatedPhone)
                     : "연락처 없음"}
                 </AppText>
-              </View>
+              </Pressable>
               <Button
+                accessibilityLabel={`${relation.relatedName} 개별 연결 해제`}
                 label="해제"
                 size="sm"
                 variant="ghost"
@@ -377,14 +374,15 @@ export function CustomerRelationsPanel({ customerId }: { customerId: number }) {
                   })
                 }
               />
-            </Pressable>
+            </View>
           ))
         ) : (
           <AppText variant="caption" color="textSecondary">
-            연결된 고객이 없습니다.
+            개별 연결된 고객이 없습니다.
           </AppText>
         )}
 
+        </Stack>
         {notice ? (
           <AppText variant="caption" color="success">
             {notice}
@@ -489,10 +487,18 @@ export function CustomerRelationsPanel({ customerId }: { customerId: number }) {
 
 function createStyles(theme: AppTheme) {
   return StyleSheet.create({
-    groupBlock: {
-      paddingVertical: theme.spacing.xs,
-    },
+    groupBlock: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.md, overflow: "hidden", paddingBottom: theme.spacing.sm },
+    groupHeader: { backgroundColor: theme.colors.primarySoft, padding: theme.spacing.sm, gap: theme.spacing.xs, borderRadius: theme.radius.sm },
+    actions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: theme.spacing.xs },
+    heading: { paddingHorizontal: theme.spacing.sm, paddingTop: theme.spacing.xs },
+    identity: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.xs, alignItems: "center" },
+    wrap: { flexShrink: 1 },
+    badge: { maxWidth: "100%", paddingHorizontal: theme.spacing.xs, borderRadius: theme.radius.sm, backgroundColor: theme.colors.primarySoft },
+    individualBlock: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.md, padding: theme.spacing.sm, marginTop: theme.spacing.sm },
+    individualHeader: { paddingBottom: theme.spacing.xs, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border },
+
     row: {
+      paddingHorizontal: theme.spacing.sm,
       minHeight: theme.controlSize.md,
       flexDirection: "row",
       alignItems: "center",
@@ -504,12 +510,7 @@ function createStyles(theme: AppTheme) {
     rowLast: {
       borderBottomWidth: 0,
     },
-    currentRow: {
-      backgroundColor: theme.colors.primarySoft,
-      borderRadius: theme.radius.sm,
-      paddingHorizontal: theme.spacing.sm,
-    },
-    rowText: { flex: 1, minWidth: 0, gap: 2 },
+    rowText: { minHeight: 44, justifyContent: "center", flex: 1, minWidth: 0, gap: 2 },
     pickerList: { maxHeight: 360 },
     pickerContent: { gap: theme.spacing.sm, paddingBottom: theme.spacing.lg },
   });
